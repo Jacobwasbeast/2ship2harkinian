@@ -96,6 +96,28 @@ source_group("include" FILES ${Header_Files__include})
 # }}}
 
 file(GLOB_RECURSE ship__ RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "2s2h/*.c" "2s2h/*.cpp" "2s2h/*.h" "2s2h/*.hpp")
+set(OOTMMPC_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../src/ootmm")
+if(EXISTS "${OOTMMPC_CORE_DIR}/include/ootmm/Runtime.hpp")
+    set(OOTMMPC_CORE_SOURCES
+        "${OOTMMPC_CORE_DIR}/src/AnchorBridge.cpp"
+        "${OOTMMPC_CORE_DIR}/src/BootConfig.cpp"
+        "${OOTMMPC_CORE_DIR}/src/Camc.cpp"
+        "${OOTMMPC_CORE_DIR}/src/FilePacketBridge.cpp"
+        "${OOTMMPC_CORE_DIR}/src/GrantApplier.cpp"
+        "${OOTMMPC_CORE_DIR}/src/Hints.cpp"
+        "${OOTMMPC_CORE_DIR}/src/ItemGrant.cpp"
+        "${OOTMMPC_CORE_DIR}/src/NativeGrantAction.cpp"
+        "${OOTMMPC_CORE_DIR}/src/NativeItem.cpp"
+        "${OOTMMPC_CORE_DIR}/src/NativePortSession.cpp"
+        "${OOTMMPC_CORE_DIR}/src/PortBridge.cpp"
+        "${OOTMMPC_CORE_DIR}/src/Presence.cpp"
+        "${OOTMMPC_CORE_DIR}/src/Runtime.cpp"
+        "${OOTMMPC_CORE_DIR}/src/Seed.cpp"
+        "${OOTMMPC_CORE_DIR}/src/SimpleJson.cpp"
+    )
+    list(APPEND ship__ ${OOTMMPC_CORE_SOURCES})
+    source_group("ootmm_core" FILES ${OOTMMPC_CORE_SOURCES})
+endif()
 # Create source groups that match the real file directory paths
 foreach(source IN LISTS ship__)
     get_filename_component(source_path "${source}" PATH)
@@ -232,6 +254,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE assets
 	${CMAKE_CURRENT_SOURCE_DIR}/include/
 	${CMAKE_CURRENT_SOURCE_DIR}/include/PR
 	${CMAKE_CURRENT_SOURCE_DIR}/src/
+    ${OOTMMPC_CORE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../libultraship/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../ZAPDTR/ZAPD/resource/type
 	${CMAKE_CURRENT_SOURCE_DIR}

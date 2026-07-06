@@ -8,6 +8,7 @@
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "objects/object_link_child/object_link_child.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hAdultLink.h"
 
 #define FLAGS (ACTOR_FLAG_UPDATE_CULLING_DISABLED | ACTOR_FLAG_DRAW_CULLING_DISABLED)
 
@@ -336,7 +337,9 @@ void ArmsHook_Draw(Actor* thisx, PlayState* play) {
         func_80122868(play, player);
 
         MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, play->state.gfxCtx);
-        gSPDisplayList(POLY_OPA_DISP++, object_link_child_DL_01D960);
+        // OoTMM [AdultLink] adult hand + hookshot body while the hook is out (OoTMM Arms_Hook.c ArmsHook_GetPlayerDisplayList).
+        gSPDisplayList(POLY_OPA_DISP++,
+                       (Gfx*)Ootmm2s2hAdultLinkHookshotHandDL((void*)object_link_child_DL_01D960));
         Matrix_Translate(this->actor.world.pos.x, this->actor.world.pos.y, this->actor.world.pos.z, MTXMODE_NEW);
         Math_Vec3f_Diff(&player->rightHandWorld.pos, &this->actor.world.pos, &sp68);
         sp48 = SQXZ(sp68);

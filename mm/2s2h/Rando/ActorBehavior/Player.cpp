@@ -31,6 +31,12 @@ void Rando::ActorBehavior::InitPlayerBehavior() {
     COND_ID_HOOK(OnActorUpdate, ACTOR_PLAYER, IS_RANDO && RANDO_SAVE_OPTIONS[RO_SHUFFLE_SWIM], [](Actor* actor) {
         Player* player = GET_PLAYER(gPlayState);
         if (!Flags_GetRandoInf(RANDO_INF_OBTAINED_SWIM)) {
+            // Suspend while any prompt or menu is up: the forced hop-failure action voided armed
+            // get-item prompts and yanked the player out of the pause menu.
+            if (gPlayState->pauseCtx.state != 0 || Message_GetState(&gPlayState->msgCtx) != TEXT_STATE_NONE ||
+                (player->stateFlags1 & PLAYER_STATE1_400) || Player_InBlockingCsMode(gPlayState, player)) {
+                return;
+            }
             RespawnOnWaterTouch(player);
         }
     });

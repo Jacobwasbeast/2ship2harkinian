@@ -27,6 +27,8 @@
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/BenPort.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSouls.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hAdultLink.h"
 #include "2s2h/ShipUtils.h"
 #include "2s2h/ObjectExtension/ObjectExtension.h"
 #include "2s2h/ObjectExtension/ActorListIndex.h"
@@ -1520,6 +1522,10 @@ f32 Player_GetHeight(Player* player) {
             return extraHeight + 36.0f;
 
         case PLAYER_FORM_HUMAN:
+            // OoTMM [AdultLink] crossAge adult uses the Zora height (OoTMM play.c playerHeightJtbl[HUMAN] = [ZORA]).
+            if (Ootmm2s2hIsAdultLink()) {
+                return extraHeight + 68.0f;
+            }
             return extraHeight + 44.0f;
     }
 }
@@ -3646,7 +3652,7 @@ Actor* Actor_RemoveFromCategory(PlayState* play, ActorContext* actorCtx, Actor* 
     actorToRemove->prev = NULL;
 
     if ((actorToRemove->room == play->roomCtx.curRoom.num) && (actorToRemove->category == ACTORCAT_ENEMY) &&
-        (actorCtx->actorLists[ACTORCAT_ENEMY].length == 0)) {
+        (actorCtx->actorLists[ACTORCAT_ENEMY].length == 0) && !Ootmm_RoomLackSoulMm()) {
         Flags_SetClearTemp(play, play->roomCtx.curRoom.num);
     }
 

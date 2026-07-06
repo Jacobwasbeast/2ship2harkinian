@@ -1,4 +1,5 @@
 #include "ActorBehavior.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "CustomItem/CustomItem.h"
 
@@ -27,7 +28,7 @@ void Rando::ActorBehavior::InitEnFish2Behavior() {
             [](Actor* actor, PlayState* play) {
                 auto& randoSaveCheck = RANDO_SAVE_CHECKS[CUSTOM_ITEM_PARAM];
                 RandoItemId randoItemId = Rando::ConvertItem(randoSaveCheck.randoItemId);
-                Matrix_Scale(30.0f, 30.0f, 30.0f, MTXMODE_APPLY);
+                { const float s = actor->scale.x > 0.0001f ? 0.35f / actor->scale.x : 30.0f; Matrix_Scale(s, s, s, MTXMODE_APPLY); }
                 Rando::DrawItem(Rando::ConvertItem(randoSaveCheck.randoItemId, (RandoCheckId)CUSTOM_ITEM_PARAM),
                                 (RandoCheckId)CUSTOM_ITEM_PARAM, actor);
             });

@@ -476,6 +476,12 @@ uint32_t GameInteractor_CustomOcarinaControls(Input* input) {
 void ProcessEvents(Actor* actor) {
     Player* player = GET_PLAYER(gPlayState);
 
+    // Skip during a scene transition: starting a give-item cutscene mid-load freezes the
+    // player/camera in the get-item state across the new scene.
+    if (gPlayState->transitionTrigger != TRANS_TRIGGER_OFF || gPlayState->transitionMode != TRANS_MODE_OFF) {
+        return;
+    }
+
     // If the player has a message active, stop
     if (gPlayState->msgCtx.msgMode != 0) {
         return;

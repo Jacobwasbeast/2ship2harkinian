@@ -2,6 +2,7 @@
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/CustomMessage/CustomMessage.h"
 #include "2s2h/Rando/MiscBehavior/Traps.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h"
 
 extern "C" {
 #include "variables.h"
@@ -24,6 +25,17 @@ static const std::vector<std::string> flavorTexts = {
     "One of a kind, don't miss out!", "A great deal for the price!",     "On sale for a limited time!",
     "Get it while it's hot!",         "Don't miss out on this deal!",
 };
+
+// OoTMM checks display the seed's real item name (stored RandoItemId is only a cosmetic
+// stand-in for cross-game items); native checks keep the native name.
+static std::string ShopItemDisplayName(RandoItemId randoItemId, RandoCheckId randoCheckId) {
+    if (!RANDO_SAVE_CHECKS[randoCheckId].obtained) {
+        if (const char* name = ootmm::twos2h::OotmmShopItemName(randoCheckId); name != nullptr) {
+            return name;
+        }
+    }
+    return Rando::StaticData::GetItemName(randoItemId, false, randoCheckId);
+}
 
 void EnGirlA_RandoDrawFunc(Actor* actor, PlayState* play) {
     EnGirlA* enGirlA = (EnGirlA*)actor;
@@ -125,8 +137,7 @@ void renameStolenBombBag(u16* textId, bool* loadFromMessageTable) {
     auto entry = CustomMessage::LoadVanillaMessageTableEntry(*textId);
     entry.msg = "Tonight's special, stolen from the Bomb Shop: %r{{itemName}}%w. Check it out!\x19\xA8";
     CustomMessage::Replace(&entry.msg, "{{itemName}}",
-                           Rando::StaticData::GetItemName(Rando::ConvertItem(randoSaveCheck.randoItemId, randoCheckId),
-                                                          false, randoCheckId));
+                           ShopItemDisplayName(Rando::ConvertItem(randoSaveCheck.randoItemId, randoCheckId), randoCheckId));
     CustomMessage::LoadCustomMessageIntoFont(entry);
     *loadFromMessageTable = false;
 }
@@ -138,8 +149,7 @@ void renameSpecialBargain(u16* textId, bool* loadFromMessageTable) {
     auto entry = CustomMessage::LoadVanillaMessageTableEntry(*textId);
     entry.msg = "Tonight's bargain: %r{{itemName}}%w. Check it out!\x19\xA8";
     CustomMessage::Replace(&entry.msg, "{{itemName}}",
-                           Rando::StaticData::GetItemName(Rando::ConvertItem(randoSaveCheck.randoItemId, randoCheckId),
-                                                          false, randoCheckId));
+                           ShopItemDisplayName(Rando::ConvertItem(randoSaveCheck.randoItemId, randoCheckId), randoCheckId));
     CustomMessage::LoadCustomMessageIntoFont(entry);
     *loadFromMessageTable = false;
 }
@@ -303,7 +313,7 @@ void Rando::ActorBehavior::InitEnGirlABehavior() {
         entry.msg = "\x01{{itemName}}: {{rupees}} Rupees\x11\x00";
         entry.msg += '\x00';
         CustomMessage::Replace(&entry.msg, "{{itemName}}",
-                               Rando::StaticData::GetItemName(randoItemId, false, randoCheckId));
+                               ShopItemDisplayName(randoItemId, randoCheckId));
         CustomMessage::Replace(&entry.msg, "{{rupees}}", std::to_string(randoSaveCheck.price));
 
         if (!Rando::IsItemObtainable(randoItemId, randoCheckId) && randoSaveCheck.cycleObtained) {
@@ -333,8 +343,7 @@ void Rando::ActorBehavior::InitEnGirlABehavior() {
         entry.firstItemCost = randoSaveCheck.price;
         entry.msg = "\x01{{itemName}}: {{rupees}} Rupees\x02\x11\xC2I'll buy it\x11No thanks\xBF";
         CustomMessage::Replace(&entry.msg, "{{itemName}}",
-                               Rando::StaticData::GetItemName(
-                                   Rando::ConvertItem(randoSaveCheck.randoItemId, randoCheckId), false, randoCheckId));
+                               ShopItemDisplayName(Rando::ConvertItem(randoSaveCheck.randoItemId, randoCheckId), randoCheckId));
         CustomMessage::Replace(&entry.msg, "{{rupees}}", std::to_string(randoSaveCheck.price));
 
         CustomMessage::LoadCustomMessageIntoFont(entry);
@@ -359,8 +368,7 @@ void Rando::ActorBehavior::InitEnGirlABehavior() {
         entry.msg += '\x00';
         entry.msg += "I need a mushroom to make this.\x1A";
         CustomMessage::Replace(&entry.msg, "{{itemName}}",
-                               Rando::StaticData::GetItemName(
-                                   Rando::ConvertItem(randoSaveCheck.randoItemId, randoCheckId), false, randoCheckId));
+                               ShopItemDisplayName(Rando::ConvertItem(randoSaveCheck.randoItemId, randoCheckId), randoCheckId));
         CustomMessage::Replace(&entry.msg, "{{itemPrice}}", std::to_string(randoSaveCheck.price));
         CustomMessage::LoadCustomMessageIntoFont(entry);
         *loadFromMessageTable = false;

@@ -3,11 +3,16 @@
 #include "2s2h/BenGui/UIWidgets.hpp"
 #include "Rando/CheckTracker/CheckTracker.h"
 #include "Rando/MiscBehavior/ClockShuffle.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hBoot.h"
 #include "build.h"
 #include "2s2h/BenGui/BenMenu.h"
 #include "2s2h/BenGui/BenGui.hpp"
 #include "2s2h/Rando/Logic/Logic.h"
 #include "2s2h/ShipInit.hpp"
+
+#include <filesystem>
+#include <string>
 
 extern "C" {
 #include "overlays/actors/ovl_En_Sth/z_en_sth.h"
@@ -69,6 +74,105 @@ extern std::shared_ptr<BenMenu> mBenMenu;
 
 using namespace BenGui;
 using namespace UIWidgets;
+
+static void DrawOotmmPcTab() {
+    static std::string status;
+
+    ImGui::Text("PC Seed Path");
+    CVarInputString("##OotmmPcSeedPath", "gOotmm.PCSeedPath",
+                    InputOptions()
+                        .Color(Colors::Gray)
+                        .PlaceholderText("path/to/seed.ootmm.json")
+                        .DefaultValue("")
+                        .Size(ImVec2(ImGui::GetFontSize() * 28, 0))
+                        .LabelPosition(LabelPosition::None));
+
+    if (ImGui::Button("Load PC Seed##Ootmm")) {
+        const std::string seedPath = CVarGetString("gOotmm.PCSeedPath", "");
+        if (seedPath.empty()) {
+            status = "No seed path set.";
+        } else if (ootmm::twos2h::LoadPcSeedFile(std::filesystem::path(seedPath))) {
+            status = "Loaded PC seed.";
+            Ship::Context::GetInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+        } else {
+            status = "Failed to load PC seed.";
+        }
+    }
+
+    ImGui::SameLine();
+    ImGui::Text("%s", ootmm::twos2h::HasPcSeed() ? "Seed loaded" : "No seed loaded");
+    if (!status.empty()) {
+        ImGui::Text("%s", status.c_str());
+    }
+
+    ImGui::Separator();
+    ImGui::Text("Remote Give Item JSON");
+    CVarInputString("##OotmmRemoteGiveItemJson", "gOotmm.RemoteGiveItemJson",
+                    InputOptions()
+                        .Color(Colors::Gray)
+                        .PlaceholderText("{\"type\":\"OOTMM_GIVE_ITEM\",...}")
+                        .DefaultValue("")
+                        .Size(ImVec2(ImGui::GetFontSize() * 48, 0))
+                        .LabelPosition(LabelPosition::None));
+
+    if (ImGui::Button("Queue Remote Item##Ootmm")) {
+        const std::string packetText = CVarGetString("gOotmm.RemoteGiveItemJson", "");
+        if (packetText.empty()) {
+            status = "No remote item packet set.";
+        } else if (!ootmm::twos2h::HasPcSeed()) {
+            status = "Load a PC seed before queueing remote items.";
+        } else if (ootmm::twos2h::QueueRemoteGiveItemJson(packetText)) {
+            status = "Queued remote item.";
+        } else {
+            status = "Failed to queue remote item.";
+        }
+    }
+
+    ImGui::Separator();
+    if (ImGui::Button("Drain Outbound Packets##Ootmm")) {
+        const auto packets = ootmm::twos2h::DrainOutboundAnchorPackets();
+        std::string output;
+        for (const std::string& packet : packets) {
+            if (!output.empty()) {
+                output += "\n";
+            }
+            output += packet;
+        }
+        CVarSetString("gOotmm.LastOutboundPacketsJson", output.c_str());
+        if (!output.empty()) {
+            ImGui::SetClipboardText(output.c_str());
+        }
+        status = "Drained " + std::to_string(packets.size()) + " outbound packet(s).";
+    }
+
+    ImGui::Text("Last Outbound Packets JSON");
+    CVarInputString("##OotmmLastOutboundPacketsJson", "gOotmm.LastOutboundPacketsJson",
+                    InputOptions()
+                        .Color(Colors::Gray)
+                        .PlaceholderText("")
+                        .DefaultValue("")
+                        .Size(ImVec2(ImGui::GetFontSize() * 48, 0))
+                        .LabelPosition(LabelPosition::None));
+
+    ImGui::Separator();
+    ImGui::Text("Packet Bridge Inbox Path");
+    CVarInputString("##OotmmPacketBridgeInboxPath", "gOotmm.PacketBridgeInboxPath",
+                    InputOptions()
+                        .Color(Colors::Gray)
+                        .PlaceholderText("path/to/inbox.jsonl")
+                        .DefaultValue("")
+                        .Size(ImVec2(ImGui::GetFontSize() * 48, 0))
+                        .LabelPosition(LabelPosition::None));
+
+    ImGui::Text("Packet Bridge Outbox Path");
+    CVarInputString("##OotmmPacketBridgeOutboxPath", "gOotmm.PacketBridgeOutboxPath",
+                    InputOptions()
+                        .Color(Colors::Gray)
+                        .PlaceholderText("path/to/outbox.jsonl")
+                        .DefaultValue("")
+                        .Size(ImVec2(ImGui::GetFontSize() * 48, 0))
+                        .LabelPosition(LabelPosition::None));
+}
 
 extern "C" {
 #include "archives/icon_item_24_static/icon_item_24_static_yar.h"
@@ -1149,6 +1253,11 @@ static void DrawHintsTab() {
 }
 
 void Rando::RegisterMenu() {
+    // OoTMM coordinator sessions: this menu configures the native randomizer (meaningless for an
+    // OoTMM seed, can corrupt one mid-session), so the tab is not registered.
+    if (ootmm::twos2h::CoordinatorActive()) {
+        return;
+    }
     mBenMenu->AddMenuEntry("Rando", "gSettings.Menu.RandoSidebarSection");
     mBenMenu->AddSidebarEntry("Rando", "General", 1);
     WidgetPath path = { "Rando", "General", SECTION_COLUMN_1 };
@@ -1179,6 +1288,10 @@ void Rando::RegisterMenu() {
     mBenMenu->AddSidebarEntry("Rando", "Hints", 1);
     path.sidebarName = "Hints";
     mBenMenu->AddWidget(path, "Hints", WIDGET_CUSTOM).CustomFunction([](WidgetInfo& info) { DrawHintsTab(); });
+
+    mBenMenu->AddSidebarEntry("Rando", "OoTMM PC", 1);
+    path.sidebarName = "OoTMM PC";
+    mBenMenu->AddWidget(path, "OoTMM PC", WIDGET_CUSTOM).CustomFunction([](WidgetInfo& info) { DrawOotmmPcTab(); });
 
     mBenMenu->AddSidebarEntry("Rando", "Item Tracker", 1);
     path.sidebarName = "Item Tracker";

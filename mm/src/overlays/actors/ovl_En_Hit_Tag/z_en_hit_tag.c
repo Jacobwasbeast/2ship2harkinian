@@ -5,6 +5,7 @@
  */
 
 #include "z_en_hit_tag.h"
+#include "GameInteractor/GameInteractor.h"
 
 #define FLAGS (ACTOR_FLAG_UPDATE_CULLING_DISABLED)
 
@@ -54,7 +55,8 @@ void EnHitTag_Init(Actor* thisx, PlayState* play) {
     this->actionFunc = EnHitTag_WaitForHit;
     Collider_InitAndSetCylinder(play, &this->collider, &this->actor, &sCylinderInit);
     Collider_UpdateCylinder(&this->actor, &this->collider);
-    if (Flags_GetSwitch(play, ENHITTAG_GET_SWITCH_FLAG(thisx))) {
+    if (GameInteractor_Should(VB_HIT_TAG_KILL_ON_SWITCH_FLAG, true, &this->actor) &&
+        Flags_GetSwitch(play, ENHITTAG_GET_SWITCH_FLAG(thisx))) {
         Actor_Kill(&this->actor);
     }
 }
@@ -77,7 +79,9 @@ void EnHitTag_WaitForHit(EnHitTag* this, PlayState* play) {
         dropLocation.z = this->actor.world.pos.z;
 
         for (i = 0; i < 3; i++) {
-            Item_DropCollectible(play, &dropLocation, ITEM00_RUPEE_GREEN);
+            if (GameInteractor_Should(VB_HIT_TAG_DROP_COLLECTIBLE, true, &this->actor, i)) {
+                Item_DropCollectible(play, &dropLocation, ITEM00_RUPEE_GREEN);
+            }
         }
     } else {
         CollisionCheck_SetAC(play, &play->colChkCtx, &this->collider.base);

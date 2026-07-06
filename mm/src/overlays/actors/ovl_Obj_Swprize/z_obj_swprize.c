@@ -5,6 +5,7 @@
  */
 
 #include "z_obj_swprize.h"
+#include "GameInteractor/GameInteractor.h"
 
 #define FLAGS (ACTOR_FLAG_UPDATE_CULLING_DISABLED)
 
@@ -58,6 +59,9 @@ void func_80C253D0(ObjSwprize* this, PlayState* play) {
 
     if (type == 2) {
         for (i = 0; i < 3; i++) {
+            if (!GameInteractor_Should(VB_SWPRIZE_DROP_COLLECTIBLE, true, thisx, i)) {
+                continue;
+            }
             collectible = Item_DropCollectible(play, &thisx->world.pos, temp_s0);
             if (collectible != NULL) {
                 if (sp78.y < 0.98f) {
@@ -69,7 +73,7 @@ void func_80C253D0(ObjSwprize* this, PlayState* play) {
                 }
             }
         }
-    } else {
+    } else if (GameInteractor_Should(VB_SWPRIZE_DROP_COLLECTIBLE, true, thisx, 0)) {
         collectible = Item_DropCollectible(play, &thisx->world.pos, temp_s0);
         if ((collectible != NULL) && (sp78.y < 0.98f)) {
             collectible->velocity.y = (sp78.y + 1.0f) * 4.0f;

@@ -48,6 +48,7 @@
 #include "2s2h/BenPort.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/CustomMessage/CustomMessage.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hAdultLink.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 
 void Player_Init(Actor* thisx, PlayState* play);
@@ -7708,7 +7709,8 @@ s32 func_8083868C(PlayState* play, Player* this) {
     if (this->unk_AA5 == PLAYER_UNKAA5_3) {
         if (func_800B7118(this)) {
             if (this->transformation == PLAYER_FORM_HUMAN) {
-                camMode = CAM_MODE_SLINGSHOT;
+                // OoTMM [AdultLink] adult aims the bow, not the slingshot (OoTMM Player_GetItemCamMode).
+                camMode = Ootmm2s2hIsAdultLink() ? CAM_MODE_BOWARROW : CAM_MODE_SLINGSHOT;
             } else if (this->transformation == PLAYER_FORM_DEKU) {
                 camMode = CAM_MODE_DEKUSHOOT;
             } else {

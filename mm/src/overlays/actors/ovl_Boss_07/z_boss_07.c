@@ -30,6 +30,7 @@
 #include "2s2h/BenPort.h"
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hGoal.h"
 
 #define FLAGS                                                                                 \
     (ACTOR_FLAG_ATTENTION_ENABLED | ACTOR_FLAG_HOSTILE | ACTOR_FLAG_UPDATE_CULLING_DISABLED | \
@@ -1775,6 +1776,8 @@ void Boss07_Wrath_SetupDeathCutscene(Boss07* this, PlayState* play) {
 
     GameInteractor_ExecuteOnBossDefeated(this->actor.id); // 2S2H Time Splits
     GameInteractor_ExecuteOnGameCompletion();
+    // OoTMM: record the Majora half of the cross-game win condition (persists the shared ledger); no-op outside an OoTMM session.
+    Ootmm_OnMajoraDefeated();
 }
 
 void Boss07_Wrath_DeathCutscene(Boss07* this, PlayState* play) {
@@ -1958,9 +1961,16 @@ void Boss07_Wrath_DeathCutscene(Boss07* this, PlayState* play) {
                         Audio_SetSfxVolumeTransition(&gSfxVolume, 0.0f, 90);
                     }
                     if (this->cutsceneTimer == (u32)(KREG(94) + 440)) {
-                        play->nextEntrance = ENTRANCE(TERMINA_FIELD, 0);
-                        gSaveContext.nextCutsceneIndex = 0xFFF7;
-                        play->transitionTrigger = TRANS_TRIGGER_START;
+                        if (!Ootmm_IsGoalCompleteMm()) {
+                            // OoTMM: win condition not yet satisfied (e.g. goal=both, Ganon still stands) — skip the ending and restart the cycle via moon-crash reset, mirroring OoTMM's non-goal Majora-kill behavior.
+                            play->nextEntrance = ENTRANCE(CUTSCENE, 0);
+                            gSaveContext.nextCutsceneIndex = 0xFFF8;
+                            play->transitionTrigger = TRANS_TRIGGER_START;
+                        } else {
+                            play->nextEntrance = ENTRANCE(TERMINA_FIELD, 0);
+                            gSaveContext.nextCutsceneIndex = 0xFFF7;
+                            play->transitionTrigger = TRANS_TRIGGER_START;
+                        }
                     }
                 }
                 if (this->cutsceneTimer > 300) {

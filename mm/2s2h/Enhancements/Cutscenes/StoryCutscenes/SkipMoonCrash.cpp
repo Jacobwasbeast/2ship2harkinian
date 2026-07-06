@@ -4,6 +4,7 @@
 
 extern "C" {
 #include "variables.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSavePrompt.h" // Ootmm2s2h_PauseSaveActive (session gate)
 }
 
 #define CVAR_NAME "gEnhancements.Cutscenes.SkipStoryCutscenes"
@@ -18,6 +19,11 @@ extern "C" {
 void RegisterSkipMoonCrash() {
     // Skips initial cutscene in Termina Field where the moon falls, goes straight to clock tower cutscene
     COND_VB_SHOULD(VB_PLAY_TRANSITION_CS, CVAR, {
+        // OoTMM keeps the moon crash (og parity): skipping it ran the vanilla save reset and
+        // dumped the player at the Happy Mask Salesman intro.
+        if (Ootmm2s2h_PauseSaveActive()) {
+            return;
+        }
         if (gSaveContext.save.cutsceneIndex == 0x0 && gSaveContext.save.entrance == ENTRANCE(TERMINA_FIELD, 12)) {
             // This cutscene command would otherwise be run as part of the Fire Wall cutscene that gets skipped.
             // IT MUST BE CALLED HERE IF THAT CUTSCENE IS SKIPPED OR ELSE THE GAME STATE WILL NOT RESET CORRECTLY!

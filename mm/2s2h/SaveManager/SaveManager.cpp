@@ -7,6 +7,7 @@
 #include "BenJsonConversions.hpp"
 #include "BenPort.h"
 #include "2s2h/BenGui/Notification.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h"
 #include <ship/window/Window.h>
 
 extern "C" {
@@ -29,7 +30,20 @@ extern FileSelectState* gFileSelectState;
     ((GET_NEWF(save, 0) == 'Z') && (GET_NEWF(save, 1) == 'E') && (GET_NEWF(save, 2) == 'L') && \
      (GET_NEWF(save, 3) == 'D') && (GET_NEWF(save, 4) == 'A') && (GET_NEWF(save, 5) == '3'))
 
-const std::filesystem::path savesFolderPath(Ship::Context::GetPathRelativeToAppDirectory("saves", appShortName));
+// Resolves the saves folder. When an OoTMM PC seed is loaded, scope it per seed
+// (`saves/ootmm-<tag>`) so each seed keeps its own MM save files instead of sharing the
+// single global `saves` folder; otherwise fall back to the global folder for vanilla play.
+// Mirrors the SoH side (OotmmSaveSubdir), keeping cross-game saves seed-consistent.
+static std::filesystem::path savesFolderPath() {
+    const std::filesystem::path base(Ship::Context::GetPathRelativeToAppDirectory("saves", appShortName));
+    if (ootmm::twos2h::HasPcSeed()) {
+        const std::string tag = ootmm::twos2h::ActiveSeedTag();
+        if (!tag.empty()) {
+            return base / ("ootmm-" + tag);
+        }
+    }
+    return base;
+}
 
 // Migrations
 // The idea here is that we can read in any version of the save as generic JSON, then apply migrations
@@ -106,10 +120,11 @@ int SaveManager_MigrateSave(nlohmann::json& j) {
 }
 
 void SaveManager_WriteSaveFile(const std::filesystem::path& fileName, nlohmann::json j) {
-    const std::filesystem::path filePath = savesFolderPath / fileName;
+    const std::filesystem::path folder = savesFolderPath();
+    const std::filesystem::path filePath = folder / fileName;
 
-    if (!std::filesystem::exists(savesFolderPath)) {
-        std::filesystem::create_directory(savesFolderPath);
+    if (!std::filesystem::exists(folder)) {
+        std::filesystem::create_directories(folder);
     }
 
     try {
@@ -120,7 +135,7 @@ void SaveManager_WriteSaveFile(const std::filesystem::path& fileName, nlohmann::
 }
 
 void SaveManager_DeleteSaveFile(const std::filesystem::path& fileName) {
-    const std::filesystem::path filePath = savesFolderPath / fileName;
+    const std::filesystem::path filePath = savesFolderPath() / fileName;
 
     try {
         if (std::filesystem::exists(filePath)) {
@@ -130,7 +145,7 @@ void SaveManager_DeleteSaveFile(const std::filesystem::path& fileName) {
 }
 
 int SaveManager_ReadSaveFile(const std::filesystem::path& fileName, nlohmann::json& j) {
-    const std::filesystem::path filePath = savesFolderPath / fileName;
+    const std::filesystem::path filePath = savesFolderPath() / fileName;
 
     if (!std::filesystem::exists(filePath)) {
         return -1;
@@ -148,9 +163,10 @@ int SaveManager_ReadSaveFile(const std::filesystem::path& fileName, nlohmann::js
 }
 
 void SaveManager_MoveInvalidSaveFile(const std::filesystem::path& fileName, const std::string& message) {
-    const std::filesystem::path filePath = savesFolderPath / fileName;
+    const std::filesystem::path folder = savesFolderPath();
+    const std::filesystem::path filePath = folder / fileName;
     const std::filesystem::path backupFilePath =
-        savesFolderPath / (fileName.stem().string() + "_invalid_" + std::to_string(std::time(nullptr)) + ".json");
+        folder / (fileName.stem().string() + "_invalid_" + std::to_string(std::time(nullptr)) + ".json");
 
     try {
         if (std::filesystem::exists(filePath)) {
@@ -163,18 +179,19 @@ void SaveManager_MoveInvalidSaveFile(const std::filesystem::path& fileName, cons
 }
 
 int SaveManager_GetOpenFileSlot() {
+    const std::filesystem::path folder = savesFolderPath();
     std::string fileName = "file1.json";
-    if (!std::filesystem::exists(savesFolderPath / fileName)) {
+    if (!std::filesystem::exists(folder / fileName)) {
         return 1;
     }
 
     fileName = "file2.json";
-    if (!std::filesystem::exists(savesFolderPath / fileName)) {
+    if (!std::filesystem::exists(folder / fileName)) {
         return 2;
     }
 
     fileName = "file3.json";
-    if (!std::filesystem::exists(savesFolderPath / fileName)) {
+    if (!std::filesystem::exists(folder / fileName)) {
         return 3;
     }
 

@@ -6,6 +6,7 @@
 
 #include "z_en_stop_heishi.h"
 #include "z64quake.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSavePrompt.h" // Ootmm2s2h_HasPcSeed
 
 #define FLAGS (ACTOR_FLAG_ATTENTION_ENABLED | ACTOR_FLAG_FRIENDLY)
 
@@ -393,6 +394,10 @@ void func_80AE7F34(EnStopheishi* this, PlayState* play) {
 
         case PLAYER_FORM_DEKU:
             phi_a2 = 4;
+            // 2S2H [OoTMM] the rando can require leaving town as Deku before any sword exists; treat Deku like the other forms (salute, no block).
+            if (Ootmm2s2h_HasPcSeed()) {
+                phi_a2 = 3;
+            }
             break;
 
         case PLAYER_FORM_ZORA:

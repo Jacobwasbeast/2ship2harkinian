@@ -3,6 +3,7 @@
 
 #include "GameInteractor/GameInteractor.h"
 #include "2s2h/Enhancements/Audio/AudioEditor.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hOcarinaButtons.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 #include <libultraship/bridge/audiobridge.h>
 
@@ -2080,7 +2081,8 @@ void AudioOcarina_ReadControllerInput(void) {
     u32 ocarinaInputButtonPrev = sOcarinaInputButtonCur;
 
     PadMgr_GetInput2(inputs, false);
-    sOcarinaInputButtonCur = input->cur.button;
+    // OoTMM ocarina-button shuffle: drop note buttons the player doesn't own yet.
+    sOcarinaInputButtonCur = Ootmm_FilterOcarinaButtonsMm(input->cur.button);
     sOcarinaInputButtonPrev = ocarinaInputButtonPrev;
     sOcarinaInputStickRel.x = input->rel.stick_x;
     sOcarinaInputStickRel.y = input->rel.stick_y;

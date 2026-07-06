@@ -5,6 +5,7 @@
  */
 
 #include "z_en_elf.h"
+#include "GameInteractor/GameInteractor.h"
 
 #define FLAGS (ACTOR_FLAG_UPDATE_CULLING_DISABLED | ACTOR_FLAG_DRAW_CULLING_DISABLED | ACTOR_FLAG_UPDATE_DURING_OCARINA)
 
@@ -437,8 +438,11 @@ void EnElf_Init(Actor* thisx, PlayState* play2) {
                 s32 i;
 
                 for (i = 0; i < 8; i++) {
-                    Actor_Spawn(&play->actorCtx, play, ACTOR_EN_ELF, thisx->world.pos.x, thisx->world.pos.y - 30.0f,
-                                thisx->world.pos.z, 0, 0, 0, FAIRY_PARAMS(FAIRY_TYPE_6, false, 0));
+                    if (GameInteractor_Should(VB_ELF_GROUP_FAIRY_SPAWN, true, thisx, i)) {
+                        Actor_Spawn(&play->actorCtx, play, ACTOR_EN_ELF, thisx->world.pos.x,
+                                    thisx->world.pos.y - 30.0f, thisx->world.pos.z, 0, 0, 0,
+                                    FAIRY_PARAMS(FAIRY_TYPE_6, false, 0));
+                    }
                 }
             }
             break;

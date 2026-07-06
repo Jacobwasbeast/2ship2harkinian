@@ -64,6 +64,7 @@ CrowdControl* CrowdControl::Instance;
 #include "2s2h/BenGui/Notification.h"
 #include "2s2h/ShipUtils.h"
 #include "2s2h/ShipInit.hpp"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hBoot.h"
 #include "2s2h/PresetManager/PresetManager.h"
 #include "2s2h/config/ConfigUpdaters.h"
 
@@ -277,6 +278,9 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
     PromptSteps promptStep = PS_FILE_CHECK;
     std::atomic<size_t> extractCount = 0, totalExtract = 0;
 
+    // OoTMM launcher setup mode: extract the ROM archive then exit instead of booting the game.
+    const bool ootmmSetupOnly = getenv("OOTMM_SETUP_ONLY") != nullptr;
+
     std::string installPath = Ship::Context::GetAppBundlePath();
     std::string dataPath = Ship::Context::GetAppDirectoryPath(appShortName);
     std::string file;
@@ -474,9 +478,16 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                 switch (promptStep) {
                     case PS_FILE_CHECK: {
                         if (!std::filesystem::exists(Ship::Context::LocateFileAcrossAppDirs("mm.o2r", appShortName))) {
-                            BenGui::RegisterPopup(
-                                "No O2R Files", "No O2R files found. Generate one now?", "Yes", "No",
-                                [&]() { promptStep = PS_LOCAL; }, [&]() { exit(0); });
+                            if (ootmmSetupOnly) {
+                                BenGui::RegisterPopup(
+                                    "OoTMM Setup",
+                                    "Select your Majora's Mask ROM to extract the game's assets.", "OK", "Cancel",
+                                    [&]() { promptStep = PS_FIRST; }, [&]() { exit(0); });
+                            } else {
+                                BenGui::RegisterPopup(
+                                    "No O2R Files", "No O2R files found. Generate one now?", "Yes", "No",
+                                    [&]() { promptStep = PS_LOCAL; }, [&]() { exit(0); });
+                            }
                         } else {
                             extractStep = ES_VERIFY;
                         }
@@ -514,6 +525,10 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                         continue;
                     }
                     case PS_SECOND: {
+                        if (ootmmSetupOnly) {
+                            extractStep = ES_VERIFY;
+                            continue;
+                        }
                         BenGui::RegisterPopup(
                             "Extraction Complete", "ROM Extracted. Extract another?", "Yes", "No",
                             [&]() {
@@ -606,6 +621,10 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
         gui->EndDraw();
         benFast3dWindow->EndFrame();
         ImGui::PopStyleColor(2);
+    }
+
+    if (ootmmSetupOnly) {
+        exit(0); // extraction was the whole job; the launcher re-checks the archives
     }
 
 #ifdef __SWITCH__
@@ -980,6 +999,9 @@ extern "C" void InitOTR(int argc, char* argv[]) {
     GameInteractor::Instance = new GameInteractor();
     AudioCollection::Instance = new AudioCollection();
     LoadGuiTextures();
+    // Load the OoTMM coordinator boot config before menus register (SetupGuiElements runs
+    // BenMenu::InitElement synchronously); the menu gating reads it.
+    ootmm::twos2h::InitOotmmCoordinator();
     BenGui::SetupGuiElements();
     ShipInit::InitAll();
     Rando::Init();
@@ -1197,6 +1219,10 @@ void RunCommands(Gfx* Commands, const std::vector<std::unordered_map<Mtx*, MtxF>
     ImGui::PopStyleColor();
 }
 
+// OoTMM launcher "timer" slider (defined in Ootmm2s2hPresence.cpp).
+extern "C" int gOotmmGameSpeedPercent;
+extern "C" int gOotmmGameSpeedSmooth;
+
 // C->C++ Bridge
 extern "C" void Graph_ProcessGfxCommands(Gfx* commands) {
     {
@@ -1209,24 +1235,43 @@ extern "C" void Graph_ProcessGfxCommands(Gfx* commands) {
     int target_fps = OTRGlobals::Instance->GetInterpolationFPS();
     static int last_fps;
     static int last_update_rate;
+    static int last_speed_num;
     static int time;
     int fps = target_fps;
     int original_fps = 60 / R_UPDATE_RATE;
+    // OoTMM "timer" slider: scales the game-logic rate vs real time (render/interp fps
+    // untouched); 100 = vanilla. Clamp near 0 to 1 Hz (a true 0 divides by zero). x100 fixed
+    // point keeps full 1% precision (whole-Hz would quantize a 20 Hz rate to 5% jumps);
+    // gOotmmGameSpeedSmooth = legacy whole-Hz pacing.
+    int speed_num = original_fps * 100;
+    if (gOotmmGameSpeedPercent != 100) {
+        int pct = gOotmmGameSpeedPercent;
+        pct = pct < 0 ? 0 : (pct > 250 ? 250 : pct);
+        if (gOotmmGameSpeedSmooth) {
+            speed_num = original_fps * pct;
+        } else {
+            speed_num = ((original_fps * pct) / 100) * 100;
+        }
+        if (speed_num < 100) {
+            speed_num = 100;
+        }
+        original_fps = (speed_num + 99) / 100; // ceil: only feeds the fps floor below
+    }
     auto wnd = std::dynamic_pointer_cast<Fast::Fast3dWindow>(Ship::Context::GetInstance()->GetWindow());
 
     if (target_fps == 20 || original_fps > target_fps) {
         fps = original_fps;
     }
 
-    if (last_fps != fps || last_update_rate != R_UPDATE_RATE) {
+    if (last_fps != fps || last_update_rate != R_UPDATE_RATE || last_speed_num != speed_num) {
         time = 0;
     }
 
-    // time_base = fps * original_fps (one second)
-    int next_original_frame = fps;
+    // time_base = fps * 100 (one second, x100 fixed point)
+    int next_original_frame = fps * 100;
 
-    while (time + original_fps <= next_original_frame) {
-        time += original_fps;
+    while (time + speed_num <= next_original_frame) {
+        time += speed_num;
         if (time != next_original_frame) {
             mtx_replacements.push_back(FrameInterpolation_Interpolate((float)time / next_original_frame));
         } else {
@@ -1234,7 +1279,7 @@ extern "C" void Graph_ProcessGfxCommands(Gfx* commands) {
         }
     }
 
-    time -= fps;
+    time -= next_original_frame;
 
     if (wnd != nullptr) {
         wnd->SetTargetFps(fps);
@@ -1250,6 +1295,7 @@ extern "C" void Graph_ProcessGfxCommands(Gfx* commands) {
 
     last_fps = fps;
     last_update_rate = R_UPDATE_RATE;
+    last_speed_num = speed_num;
 
     {
         std::unique_lock<std::mutex> Lock(audio.mutex);
@@ -1258,7 +1304,8 @@ extern "C" void Graph_ProcessGfxCommands(Gfx* commands) {
         }
     }
 
-    bool curAltAssets = CVarGetInteger("gEnhancements.Mods.AlternateAssets", 0);
+    // Default must match the boot-time read (1) or an absent CVar disables mods after one frame.
+    bool curAltAssets = CVarGetInteger("gEnhancements.Mods.AlternateAssets", 1);
     if (prevAltAssets != curAltAssets) {
         prevAltAssets = curAltAssets;
         Ship::Context::GetInstance()->GetResourceManager()->SetAltAssetsEnabled(curAltAssets);

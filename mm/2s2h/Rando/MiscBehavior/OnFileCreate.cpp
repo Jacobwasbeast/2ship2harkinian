@@ -7,6 +7,7 @@
 #include "ClockShuffle.h"
 #include <spdlog/spdlog.h>
 #include "2s2h/BenGui/Notification.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h"
 
 extern "C" {
 #include "functions.h"
@@ -18,7 +19,10 @@ extern "C" {
 // Very primitive randomizer implementation, when a save is created, if rando is enabled
 // we set the save type to rando and shuffle all checks and persist the results to the save
 void Rando::MiscBehavior::OnFileCreate(s16 fileNum) {
-    if (CVarGetInteger("gRando.Enabled", 0)) {
+    // An OoTMM combo seed activates rando just like gRando.Enabled, but its placements
+    // and logic come from the OoTMM generator instead of 2S2H's native generation.
+    const bool ootmmSeed = ootmm::twos2h::HasPcSeed();
+    if (CVarGetInteger("gRando.Enabled", 0) || ootmmSeed) {
         gSaveContext.save.shipSaveInfo.saveType = SAVETYPE_RANDO;
         // Zero out the rando struct
         memset(&gSaveContext.save.shipSaveInfo.rando, 0, sizeof(gSaveContext.save.shipSaveInfo.rando));
@@ -38,14 +42,36 @@ void Rando::MiscBehavior::OnFileCreate(s16 fileNum) {
         SET_WEEKEVENTREG(WEEKEVENTREG_31_04);                                                  // Tatl
         gSaveContext.save.saveInfo.permanentSceneFlags[SCENE_INSIDETOWER].switch0 |= (1 << 0); // Happy Mask Salesman
 
+        // Complete the first-cycle skip in the LIVE cycle scene flags. OnFileCreate set
+        // only the permanent flags, which the OoTMM boot path never copies into the live
+        // cycle flags (it bypasses Sram_OpenSave). Mirrors SkipIntroSequence's FIRST_CYCLE
+        // so the Clock Tower interior doesn't replay the intro/Deku state on an OoTMM boot,
+        // and opens the Termina gate (WEEKEVENTREG_12_20) so the En_Stop_heishi guard never
+        // blocks a Human player from leaving Clock Town.
+        gSaveContext.cycleSceneFlags[SCENE_INSIDETOWER].switch0 |= (1 << 0);
+        gSaveContext.cycleSceneFlags[SCENE_OPENINGDAN].switch0 |= (1 << 2);
+        gSaveContext.cycleSceneFlags[SCENE_OPENINGDAN].switch0 |= (1 << 0);
+        gSaveContext.cycleSceneFlags[SCENE_OPENINGDAN].chest |= (1 << 0);
+        SET_WEEKEVENTREG(WEEKEVENTREG_12_20); // Clock Town guards allow passage to Termina
+        SET_WEEKEVENTREG(WEEKEVENTREG_ENTERED_EAST_CLOCK_TOWN);
+        SET_WEEKEVENTREG(WEEKEVENTREG_ENTERED_WEST_CLOCK_TOWN);
+        SET_WEEKEVENTREG(WEEKEVENTREG_ENTERED_NORTH_CLOCK_TOWN);
+
         // Remove Sword & Shield
         SET_EQUIP_VALUE(EQUIP_TYPE_SWORD, EQUIP_VALUE_SWORD_NONE);
         BUTTON_ITEM_EQUIP(0, EQUIP_SLOT_B) = ITEM_NONE;
         SET_EQUIP_VALUE(EQUIP_TYPE_SHIELD, EQUIP_VALUE_SHIELD_NONE);
 
         try {
-            // SpoilerFileIndex == 0 means we're generating a new one
-            if (CVarGetInteger("gRando.SpoilerFileIndex", 0) == 0) {
+            if (ootmmSeed) {
+                // OoTMM combo: the OoTMM generator already solved logic and placement.
+                // Mark the MM-side OoTMM checks shuffled (placeholder items); ootmm_core
+                // delivers the real OoT/MM/shared items. No native generation runs.
+                gSaveContext.save.shipSaveInfo.rando.finalSeed = 0;
+                ootmm::twos2h::SyncSeedToRandoSaveChecks();
+                Audio_PlaySfx(NA_SE_SY_ATTENTION_SOUND);
+                // SpoilerFileIndex == 0 means we're generating a new one
+            } else if (CVarGetInteger("gRando.SpoilerFileIndex", 0) == 0) {
                 bool hadInputSeed = true;
                 std::string inputSeed = Ship_RemoveSpecialCharacters(CVarGetString("gRando.InputSeed", ""));
                 if (inputSeed.empty()) {

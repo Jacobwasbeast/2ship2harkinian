@@ -1,4 +1,5 @@
 #include "ActorBehavior.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h" // CSMC agony gate
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/ObjectExtension/ActorListIndex.h"
 #include "2s2h/CustomItem/CustomItem.h"
@@ -67,7 +68,8 @@ void ObjTaru_RandoDraw(Actor* actor, PlayState* play) {
 
     RandoCheckId randoCheckId = Rando::ActorBehavior::GetObjectRandoCheckId(actor);
     RandoItemId randoItemId = Rando::ConvertItem(RANDO_SAVE_CHECKS[randoCheckId].randoItemId, randoCheckId);
-    RandoItemType randoItemType = Rando::StaticData::Items[randoItemId].randoItemType;
+    RandoItemType randoItemType =
+        ootmm::twos2h::Ootmm2s2hCsmcEffectiveType(Rando::StaticData::Items[randoItemId].randoItemType);
 
     switch (randoItemType) {
         case RITYPE_BOSS_KEY:
@@ -149,7 +151,7 @@ void Rando::ActorBehavior::InitObjTaruBehavior() {
             },
             [](Actor* actor, PlayState* play) {
                 auto& randoSaveCheck = RANDO_SAVE_CHECKS[CUSTOM_ITEM_PARAM];
-                Matrix_Scale(30.0f, 30.0f, 30.0f, MTXMODE_APPLY);
+                { const float s = actor->scale.x > 0.0001f ? 0.35f / actor->scale.x : 30.0f; Matrix_Scale(s, s, s, MTXMODE_APPLY); }
                 Rando::DrawItem(Rando::ConvertItem(randoSaveCheck.randoItemId, (RandoCheckId)CUSTOM_ITEM_PARAM),
                                 (RandoCheckId)CUSTOM_ITEM_PARAM, actor);
             });

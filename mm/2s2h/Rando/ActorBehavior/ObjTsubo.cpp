@@ -1,4 +1,5 @@
 #include "ActorBehavior.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h" // CSMC agony gate
 #include <libultraship/bridge/consolevariablebridge.h>
 
 #include "2s2h/CustomItem/CustomItem.h"
@@ -333,16 +334,18 @@ void IdentifyPot(Actor* actor, bool* should) {
     Rando::ActorBehavior::SetObjectRandoCheckId(actor, randoCheckId);
 }
 
-void ObjTsubo_RandoDraw(Actor* actor, PlayState* play) {
-    if (!CVarGetInteger("gRando.CSMC", 0)) {
-        Gfx_DrawDListOpa(play, (Gfx*)gPotMajorDL);
-        return;
+// Ootmm2s2hCsmcBakedDlForType (Ootmm2s2hForeignModels.cpp): og-parity CSMC art baked into the
+// mods archive; nullptr = keep native art.
+extern "C" void* Ootmm2s2hCsmcBakedDlForType(const char* family, int randoItemType);
+
+void Rando::ActorBehavior::ObjTsuboRandoDrawForType(Actor* actor, PlayState* play, RandoItemType randoItemType) {
+    if (ootmm::twos2h::HasPcSeed()) {
+        if (void* baked = Ootmm2s2hCsmcBakedDlForType("Pot", randoItemType)) {
+            Gfx_DrawDListOpa(play, (Gfx*)baked);
+            return;
+        }
     }
-
-    RandoCheckId randoCheckId = Rando::ActorBehavior::GetObjectRandoCheckId(actor);
-    RandoItemId randoItemId = Rando::ConvertItem(RANDO_SAVE_CHECKS[randoCheckId].randoItemId, randoCheckId);
-    RandoItemType randoItemType = Rando::StaticData::Items[randoItemId].randoItemType;
-
+    (void)actor;
     switch (randoItemType) {
         case RITYPE_BOSS_KEY:
             Gfx_DrawDListOpa(play, (Gfx*)gPotBossKeyDL);
@@ -372,6 +375,25 @@ void ObjTsubo_RandoDraw(Actor* actor, PlayState* play) {
             Gfx_DrawDListOpa(play, (Gfx*)gPotStandardDL);
             break;
     }
+}
+
+void ObjTsubo_RandoDraw(Actor* actor, PlayState* play) {
+    if (!CVarGetInteger("gRando.CSMC", 0)) {
+        Gfx_DrawDListOpa(play, (Gfx*)gPotMajorDL);
+        return;
+    }
+
+    RandoCheckId randoCheckId = Rando::ActorBehavior::GetObjectRandoCheckId(actor);
+    // og csmc: an OoTMM junk-category (CSMC_NORMAL) check is the fully vanilla pot once contents
+    // are revealed (og never highlights junk; pre-agony stays MAJOR gold above).
+    if (ootmm::twos2h::Ootmm2s2hRcIsVanillaJunk(randoCheckId)) {
+        ObjTsubo_Draw(actor, play);
+        return;
+    }
+    RandoItemId randoItemId = Rando::ConvertItem(RANDO_SAVE_CHECKS[randoCheckId].randoItemId, randoCheckId);
+    RandoItemType randoItemType =
+        ootmm::twos2h::Ootmm2s2hCsmcEffectiveType(Rando::StaticData::Items[randoItemId].randoItemType);
+    Rando::ActorBehavior::ObjTsuboRandoDrawForType(actor, play, randoItemType);
 }
 
 void Rando::ActorBehavior::InitObjTsuboBehavior() {
@@ -405,7 +427,7 @@ void Rando::ActorBehavior::InitObjTsuboBehavior() {
             [](Actor* actor, PlayState* play) {
                 auto& randoSaveCheck = RANDO_SAVE_CHECKS[CUSTOM_ITEM_PARAM];
                 RandoItemId randoItemId = Rando::ConvertItem(randoSaveCheck.randoItemId);
-                Matrix_Scale(30.0f, 30.0f, 30.0f, MTXMODE_APPLY);
+                { const float s = actor->scale.x > 0.0001f ? 0.35f / actor->scale.x : 30.0f; Matrix_Scale(s, s, s, MTXMODE_APPLY); }
                 Rando::DrawItem(Rando::ConvertItem(randoSaveCheck.randoItemId, (RandoCheckId)CUSTOM_ITEM_PARAM),
                                 (RandoCheckId)CUSTOM_ITEM_PARAM, actor);
             });

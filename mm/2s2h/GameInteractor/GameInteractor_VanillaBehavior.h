@@ -639,6 +639,16 @@ typedef enum {
     // - None
     VB_ELEGY_CHECK_SCENE,
 
+    // Fired once per member fairy a FAIRY_TYPE_4 fountain spawner spawns.
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Actor` (the spawner EnElf)
+    // - `s32` (member index, 0..7)
+    VB_ELF_GROUP_FAIRY_SPAWN,
+
     // #### `result`
     // ```c
     // true
@@ -1095,6 +1105,14 @@ typedef enum {
     // #### `args`
     // - `*EnGs` (unused)
     VB_GS_CONTINUE_TEXTBOX,
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*EnGs` (the gossip stone about to open its vanilla textbox)
+    // - `*PlayState`
+    VB_GS_START_TEXTBOX,
 
     // #### `result`
     // ```c
@@ -1111,6 +1129,86 @@ typedef enum {
     // #### `args`
     // - None
     VB_HAVE_ALL_SKULLTULA_TOKENS,
+
+    // Fired once per rupee the hit tag (wonder spot) drops when struck.
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Actor` (the EnHitTag)
+    // - `s32` (drop index, 0..2)
+    VB_HIT_TAG_DROP_COLLECTIBLE,
+
+    // Whether the hit tag kills itself at init because its switch flag is already set.
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Actor` (the EnHitTag)
+    VB_HIT_TAG_KILL_ON_SWITCH_FLAG,
+
+    // OoTMM collectible-shuffle drop gates (grouped; each fires where the vanilla actor
+    // would spawn its collectible drop).
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Actor` (the EnKusa2 keaton-grass clump element)
+    // - `s32` (drop ordinal within the clump, 0..8)
+    VB_KUSA2_DROP_COLLECTIBLE,
+
+    // Fires inside the keaton-grass bush draw functions right before the vanilla
+    // gKusaBushType1DL draw, so a handler can substitute a check-colored bush.
+    // #### `args`
+    // - `*Actor` (the EnKusa2 bush child being drawn)
+    VB_KUSA2_BUSH_DRAW,
+
+    // Fires when a flowerpot (Obj_Flowerpot) piece releases its drop: slice 0 = the pot
+    // breaking (vanilla drops nothing), slice 1 = the grass tuft (vanilla rolls its drop
+    // table). Return false to suppress the vanilla drop.
+    // #### `args`
+    // - `*Actor` (the ObjFlowerpot)
+    // - `s32` (slice: 0 pot, 1 grass)
+    VB_FLOWERPOT_DROP_COLLECTIBLE,
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Actor` (the EnIshi rock)
+    VB_ROCK_DROP_COLLECTIBLE,
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Actor` (the BgIcicle's dyna actor)
+    VB_ICICLE_DROP_COLLECTIBLE,
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Actor` (the ObjComb beehive)
+    VB_COMB_DROP_COLLECTIBLE,
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Actor` (the EnButte butterfly finishing its transform-into-fairy sequence)
+    VB_BUTTERFLY_TRANSFORM_SPAWN_FAIRY,
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Actor` (the ObjSwprize soft soil)
+    // - `s32` (drop index; 0..2 for the triple-drop type, else 0)
+    VB_SWPRIZE_DROP_COLLECTIBLE,
 
     // #### `result`
     // ```c
@@ -1841,6 +1939,15 @@ typedef enum {
     // #### `args`
     // - `*ObjTsubo`
     VB_POT_DROP_COLLECTIBLE,
+
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*EnTuboTrap` (flying pot). OoTMM uses this to shuffle flying-pot drops; suppressing it
+    //   replaces the ENTIRE vanilla drop (og drops the check even from a drop-less pot).
+    VB_FLYING_POT_DROP_COLLECTIBLE,
 
     // #### `result`
     // ```c

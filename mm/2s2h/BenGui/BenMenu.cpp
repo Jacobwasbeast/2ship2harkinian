@@ -19,6 +19,8 @@
 #include <tuple>
 #include "ResolutionEditor.h"
 #include "2s2h/Rando/Rando.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hBoot.h"
+#include <algorithm>
 #include "build.h"
 
 extern "C" {
@@ -2147,6 +2149,20 @@ void BenMenu::InitElement() {
 
     for (auto& initFunc : MenuInit::GetInitFuncs()) {
         initFunc();
+    }
+
+    // OoTMM: hide Enhancements/Cheats and Dev Tools during a seed; erase after registration
+    // since external init funcs AddWidget into these sections and would throw on a missing entry.
+    if (!ootmm::twos2h::CoordinatorAllowDebugMenus()) {
+        for (const char* hidden : { "Enhancements", "Dev Tools" }) {
+            menuEntries.erase(hidden);
+            menuOrder.erase(std::remove(menuOrder.begin(), menuOrder.end(), hidden), menuOrder.end());
+        }
+        // Reset the persisted header if it points at a now-hidden section.
+        const std::string activeHeader = CVarGetString("gSettings.Menu.ActiveHeader", "Settings");
+        if (!menuEntries.contains(activeHeader)) {
+            CVarSetString("gSettings.Menu.ActiveHeader", "Settings");
+        }
     }
 
     disabledMap = {

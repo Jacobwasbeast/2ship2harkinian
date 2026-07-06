@@ -211,7 +211,9 @@ void func_80997DEC(EnGs* this, PlayState* play) {
 void func_80997E4C(EnGs* this, PlayState* play) {
     switch (Message_GetState(&play->msgCtx)) {
         case TEXT_STATE_NONE:
-            Message_StartTextbox(play, this->unk_210, &this->actor);
+            if (GameInteractor_Should(VB_GS_START_TEXTBOX, true, this, play)) {
+                Message_StartTextbox(play, this->unk_210, &this->actor);
+            }
             break;
 
         case TEXT_STATE_NEXT:

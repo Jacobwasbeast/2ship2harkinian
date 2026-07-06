@@ -5,6 +5,7 @@
  */
 
 #include "z_en_ishi.h"
+#include "GameInteractor/GameInteractor.h"
 #include "z64quake.h"
 #include "z64rumble.h"
 #include "objects/gameplay_field_keep/gameplay_field_keep.h"
@@ -319,6 +320,9 @@ void EnIshi_SpawnDustBoulder(Actor* thisx, PlayState* play) {
 }
 
 void EnIshi_DropItem(EnIshi* this, PlayState* play) {
+    if (!GameInteractor_Should(VB_ROCK_DROP_COLLECTIBLE, true, &this->actor)) {
+        return;
+    }
     if ((ENISHI_GET_SIZE_FLAG(&this->actor) == ISHI_SIZE_SMALL_ROCK) &&
         !ENISHI_GET_IGNORE_DROP_TABLE_FLAG(&this->actor)) {
         Item_DropCollectibleRandom(play, NULL, &this->actor.world.pos, ENISHI_GET_DROP_TABLE(&this->actor) * 0x10);
@@ -328,6 +332,10 @@ void EnIshi_DropItem(EnIshi* this, PlayState* play) {
 void EnIshi_DropCollectable(EnIshi* this, PlayState* play) {
     s32 pad;
     s32 collectableItem00Id = sIshiItemDrops[ENISHI_GET_COLLECTABLE_ID(&this->actor)];
+
+    if (!GameInteractor_Should(VB_ROCK_DROP_COLLECTIBLE, true, &this->actor)) {
+        return;
+    }
     Actor* item;
     Vec3f sp30;
     f32 cosResult;

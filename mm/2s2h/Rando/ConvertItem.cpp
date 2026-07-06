@@ -1,6 +1,7 @@
 #include "Rando/Rando.h"
 #include "Rando/ActorBehavior/Souls.h"
 #include "Rando/MiscBehavior/ClockShuffle.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h" // CheckIdForRc: OoTMM-owned checks skip conversion
 #include "2s2h/ShipUtils.h"
 #include "2s2h/ShipInit.hpp"
 #include <cassert>
@@ -160,7 +161,8 @@ static RegisterShipInitFunc refreshInitFunc(
     { "IS_RANDO" });
 
 RandoItemId Rando::CurrentJunkItem(RandoCheckId randoCheckId) {
-    if (CVarGetInteger("gRando.JunkItems", 0) == 0) {
+    // OoTMM sessions: og junk items never model-cycle — a check's junk model is stable.
+    if (CVarGetInteger("gRando.JunkItems", 0) == 0 && !ootmm::twos2h::HasPcSeed()) {
         Ship_Random_Seed(gSaveContext.save.shipSaveInfo.rando.finalSeed + randoCheckId +
                          (gPlayState->gameplayFrames / 30));
         return obtainableJunkItems[Ship_Random(0, obtainableJunkItems.size() - 1)];
@@ -653,6 +655,12 @@ bool Rando::IsItemObtainable(RandoItemId randoItemId, RandoCheckId randoCheckId)
 }
 
 RandoItemId Rando::ConvertItem(RandoItemId randoItemId, RandoCheckId randoCheckId) {
+    // OoTMM checks: the stored RandoItemId is only a cosmetic representative; converting it by MM
+    // inventory rules turns valid items into cycling "mystery junk". Only an already-obtained check
+    // downgrades to junk.
+    if (randoCheckId != RC_UNKNOWN && ootmm::twos2h::CheckIdForRc(randoCheckId) != nullptr) {
+        return RANDO_SAVE_CHECKS[randoCheckId].obtained ? RI_JUNK : randoItemId;
+    }
     if (IsItemObtainable(randoItemId, randoCheckId)) {
         switch (randoItemId) {
             case RI_TIME_PROGRESSIVE: {

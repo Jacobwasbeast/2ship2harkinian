@@ -47,6 +47,7 @@
 #include "2s2h/BenPort.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hAdultLink.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 
 typedef struct {
@@ -81,6 +82,10 @@ Vec3f sPlayerGetItemRefPos;
 
 PlayerModelType sPlayerLeftHandType;
 PlayerModelType sPlayerRightHandType;
+
+// OoTMM co-op presence: captures the resource-name-string equipment DLs 2ship substitutes for the hand/sheath/waist limbs, synced so remote puppets show the same equipment in their own namespace. See Ootmm2s2hPresence.cpp.
+// Slots: 0 = LEFT_HAND, 1 = RIGHT_HAND, 2 = SHEATH, 3 = WAIST. NULL = no capture, "-" = none.
+const char* gOotmmEquipDlCapture[4] = { NULL, NULL, NULL, NULL };
 
 void func_80127B64(struct_801F58B0 arg0[], s32 count, Vec3f* arg2);
 
@@ -2033,6 +2038,9 @@ PlayerFaceIndices sPlayerFaces[PLAYER_FACE_MAX] = {
     { PLAYER_EYES_OPEN, PLAYER_MOUTH_SMILE },   // PLAYER_FACE_SMILE
 };
 
+// OoTMM co-op: while a remote puppet draws, resolve face textures in that player's model namespace so it keeps its own face instead of the local player's skin.
+void* OotmmPuppetFaceTexture(void* tex);
+
 // Note the correct pointer to pass as the jointTable is the jointTable pointer from the SkelAnime struct, not the
 // buffer from the Player struct itself since that one may be misaligned.
 void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dListCount, s32 lod,
@@ -2069,7 +2077,7 @@ void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dL
 
     // Only Human, Zora, and Goron will read the eye textures in the head limb display list.
     // Fierce Deity and Deku will point this segment to garbage data, but it will be unread from.
-    gSPSegment(&gfx[0], 0x08, Lib_SegmentedToVirtual(sPlayerEyesTextures[playerForm][eyeIndex]));
+    gSPSegment(&gfx[0], 0x08, Lib_SegmentedToVirtual(OotmmPuppetFaceTexture(sPlayerEyesTextures[playerForm][eyeIndex])));
 
     // 2S2H [Port] Hess crash fix
     if (mouthIndex >= PLAYER_MOUTH_MAX) {
@@ -2084,9 +2092,14 @@ void Player_DrawImpl(PlayState* play, void** skeleton, Vec3s* jointTable, s32 dL
 
     // Only Human and Zora will read the mouth textures in the head limb display list.
     // Goron, Fierce Deity, and Deku will point this segment to garbage data, but it will be unread from.
-    gSPSegment(&gfx[1], 0x09, Lib_SegmentedToVirtual(sPlayerMouthTextures[playerForm][mouthIndex]));
+    gSPSegment(&gfx[1], 0x09, Lib_SegmentedToVirtual(OotmmPuppetFaceTexture(sPlayerMouthTextures[playerForm][mouthIndex])));
 
     POLY_OPA_DISP = &gfx[2];
+
+    // OoTMM [AdultLink] adult body DLs modulate the tunic with the current env color (MM child DLs bake it in); pin the default Kokiri green {30, 105, 27} so it isn't tinted by a leftover env color.
+    if ((playerForm == PLAYER_FORM_HUMAN) && Ootmm2s2hIsAdultLink()) {
+        gDPSetEnvColor(POLY_OPA_DISP++, 30, 105, 27, 255);
+    }
 
     D_801F59E0 = playerForm * 2;
     sPlayerLod = lod;
@@ -2587,6 +2600,11 @@ s32 Player_OverrideLimbDrawGameplayDefault(PlayState* play, s32 limbIndex, Gfx**
     Player* player = (Player*)actor;
 
     if (!Player_OverrideLimbDrawGameplayCommon(play, limbIndex, dList, pos, rot, &player->actor)) {
+        // OoTMM [AdultLink] raise the model root in this held/carried state so the taller adult body lines up (OoTMM Player_OverrideLimbDrawGameplayDefault_Custom, ROOT case).
+        if ((limbIndex == PLAYER_LIMB_ROOT) && (player->stateFlags3 & PLAYER_STATE3_20000000) &&
+            Ootmm2s2hIsAdultLink()) {
+            pos->y += 1280.0f;
+        }
         if (limbIndex == PLAYER_LIMB_LEFT_HAND) {
             Gfx** leftHandDLists = player->leftHandDLists;
             EquipValueSword swordEquipValue;
@@ -2638,6 +2656,10 @@ s32 Player_OverrideLimbDrawGameplayDefault(PlayState* play, s32 limbIndex, Gfx**
                     }
                 }
             }
+
+            if (player == GET_PLAYER(play)) {
+                gOotmmEquipDlCapture[0] = (*dList != NULL) ? (const char*)*dList : "-";
+            }
         } else if (limbIndex == PLAYER_LIMB_RIGHT_HAND) {
             if ((player->transformation == PLAYER_FORM_ZORA) &&
                 (((player->stateFlags1 & PLAYER_STATE1_2)) || (player->stateFlags1 & PLAYER_STATE1_400) ||
@@ -2680,6 +2702,10 @@ s32 Player_OverrideLimbDrawGameplayDefault(PlayState* play, s32 limbIndex, Gfx**
                     func_80125CE0(player, D_801C0784, pos, rot);
                 }
             }
+
+            if (player == GET_PLAYER(play)) {
+                gOotmmEquipDlCapture[1] = (*dList != NULL) ? (const char*)*dList : "-";
+            }
         } else if (limbIndex == PLAYER_LIMB_SHEATH) {
             Gfx** sheathDLists = player->sheathDLists;
 
@@ -2697,8 +2723,16 @@ s32 Player_OverrideLimbDrawGameplayDefault(PlayState* play, s32 limbIndex, Gfx**
             }
 
             *dList = sheathDLists[sPlayerLod];
+
+            if (player == GET_PLAYER(play)) {
+                gOotmmEquipDlCapture[2] = (*dList != NULL) ? (const char*)*dList : "-";
+            }
         } else if (limbIndex == PLAYER_LIMB_WAIST) {
             *dList = player->waistDLists[sPlayerLod];
+
+            if (player == GET_PLAYER(play)) {
+                gOotmmEquipDlCapture[3] = (*dList != NULL) ? (const char*)*dList : "-";
+            }
         } else if (limbIndex == PLAYER_LIMB_HAT) {
             if (player->transformation == PLAYER_FORM_ZORA) {
                 Matrix_Scale((player->unk_B10[0] * 1) + 1.0f, 1.0f, 1.0f, MTXMODE_APPLY);
@@ -3799,7 +3833,8 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList1, G
                     Vec3s* temp_s1;
                     Vec3f* var_a0 = &D_801C0D60;
 
-                    if (player->transformation == PLAYER_FORM_HUMAN) {
+                    // OoTMM [AdultLink] adult keeps the default (adult-sized) arrow offset (OoTMM actors/Player.S "Fix Adult Link arrow position").
+                    if (player->transformation == PLAYER_FORM_HUMAN && !Ootmm2s2hIsAdultLink()) {
                         var_a0 = &D_801C0D6C;
                     }
 
@@ -3834,7 +3869,9 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList1, G
                     if (player->itemAction == PLAYER_IA_DEKU_STICK) {
                         D_801C0994->x = player->unk_B0C * 5000.0f;
                     } else {
-                        D_801C0994->x = sMeleeWeaponLengths[Player_GetMeleeWeaponHeld(player)];
+                        // OoTMM [AdultLink] longer adult blade reach (OoTMM play.c meleeWeaponLengths patch); no-op unless crossAge adult.
+                        D_801C0994->x = Ootmm2s2hAdultLinkMeleeWeaponLength(
+                            Player_GetMeleeWeaponHeld(player), sMeleeWeaponLengths[Player_GetMeleeWeaponHeld(player)]);
                     }
                     func_80126B8C(play, player);
                 }
@@ -3879,7 +3916,8 @@ void Player_PostLimbDrawGameplay(PlayState* play, s32 limbIndex, Gfx** dList1, G
                 Matrix_Scale(1.0f, player->unk_B08, 1.0f, MTXMODE_APPLY);
 
                 MATRIX_FINALIZE_AND_LOAD(POLY_XLU_DISP++, play->state.gfxCtx);
-                gSPDisplayList(POLY_XLU_DISP++, D_801C0D94);
+                // OoTMM [AdultLink] adult bow string (OoTMM play.c: D_801C0D94 = CUSTOM_OBJECT_MM_ADULT_LINK_29 -> object_link_boy gLinkAdultBowStringDL).
+                gSPDisplayList(POLY_XLU_DISP++, (Gfx*)Ootmm2s2hAdultLinkBowStringDL(D_801C0D94));
 
                 Matrix_Pop();
 

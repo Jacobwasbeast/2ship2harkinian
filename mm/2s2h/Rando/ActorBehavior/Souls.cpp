@@ -13,9 +13,13 @@ extern "C" {
 void BossHakugin_DrawIce(BossHakugin*, PlayState*);
 }
 
+extern "C" bool Ootmm2s2h_HasPcSeed(void);
+
 bool shouldMajoraRegister() {
     bool registerStatus = false;
-    if (IS_RANDO) {
+    // OoTMM owns souls via its spawn veto; the native flag system (RANDO_INF_OBTAINED_SOUL_*) uses
+    // a disjoint namespace OoTMM grants never set, so registering it would leave bosses frozen/invisible.
+    if (IS_RANDO && !Ootmm2s2h_HasPcSeed()) {
         if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_BOSS_SOULS] == RO_GENERIC_YES ||
             RANDO_SAVE_OPTIONS[RO_SHUFFLE_TRIFORCE_PIECES] == RO_GENERIC_YES) {
             registerStatus = true;
@@ -123,8 +127,13 @@ void ShouldActorDraw(Actor* actor, bool* should, RandoInf randoInf) {
 }
 
 void Rando::ActorBehavior::InitSoulsBehavior() {
-    bool shouldBossRegister = IS_RANDO && RANDO_SAVE_OPTIONS[RO_SHUFFLE_BOSS_SOULS] == RO_GENERIC_YES;
-    bool shouldEnemyInjure = IS_RANDO && RANDO_SAVE_OPTIONS[RO_SHUFFLE_ENEMY_SOULS] == RO_GENERIC_YES;
+    // OoTMM must never run the native soul system (see shouldMajoraRegister); keep COND_* executing
+    // with a false condition rather than early-returning — they unregister-then-re-register, clearing
+    // hooks left from a prior native-rando save in the same process.
+    bool shouldBossRegister = IS_RANDO && !Ootmm2s2h_HasPcSeed() &&
+                              RANDO_SAVE_OPTIONS[RO_SHUFFLE_BOSS_SOULS] == RO_GENERIC_YES;
+    bool shouldEnemyInjure = IS_RANDO && !Ootmm2s2h_HasPcSeed() &&
+                             RANDO_SAVE_OPTIONS[RO_SHUFFLE_ENEMY_SOULS] == RO_GENERIC_YES;
 
     COND_VB_SHOULD(VB_PERFORM_AC_COLLISION, shouldEnemyInjure, {
         Collider* at = va_arg(args, Collider*);

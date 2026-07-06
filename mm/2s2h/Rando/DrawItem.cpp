@@ -2,6 +2,7 @@
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
 #include "2s2h/ShipInit.hpp"
 #include "2s2h/Rando/DrawFuncs.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h"
 #include "2s2h_assets.h"
 
 extern "C" {
@@ -235,29 +236,36 @@ void DrawBossKey(RandoItemId randoItemId) {
     OPEN_DISPS(gPlayState->state.gfxCtx);
 
     Gfx_SetupDL25_Opa(gPlayState->state.gfxCtx);
-    switch (randoItemId) {
-        case RI_WOODFALL_BOSS_KEY:
-            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0x80, 255, 255, 255, 255);
-            gDPSetEnvColor(POLY_OPA_DISP++, 236, 120, 186, 255);
-            break;
-        case RI_SNOWHEAD_BOSS_KEY:
-            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0x80, 255, 255, 255, 255);
-            gDPSetEnvColor(POLY_OPA_DISP++, 129, 173, 70, 255);
-            break;
-        case RI_GREAT_BAY_BOSS_KEY:
-            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0x80, 255, 255, 255, 255);
-            gDPSetEnvColor(POLY_OPA_DISP++, 99, 90, 183, 255);
-            break;
-        case RI_STONE_TOWER_BOSS_KEY:
-            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0x80, 255, 255, 255, 255);
-            gDPSetEnvColor(POLY_OPA_DISP++, 177, 165, 83, 255);
-            break;
-        default:
-            break;
-    }
+    if (ootmm::twos2h::HasPcSeed()) {
+        // og draws every MM boss key as the standard gold key; the untouched DL carries the vanilla
+        // prim/env colors that the copy DL strips for the per-dungeon tints below.
+        MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gPlayState->state.gfxCtx);
+        gSPDisplayList(POLY_OPA_DISP++, (Gfx*)gGiBossKeyDL);
+    } else {
+        switch (randoItemId) {
+            case RI_WOODFALL_BOSS_KEY:
+                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0x80, 255, 255, 255, 255);
+                gDPSetEnvColor(POLY_OPA_DISP++, 236, 120, 186, 255);
+                break;
+            case RI_SNOWHEAD_BOSS_KEY:
+                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0x80, 255, 255, 255, 255);
+                gDPSetEnvColor(POLY_OPA_DISP++, 129, 173, 70, 255);
+                break;
+            case RI_GREAT_BAY_BOSS_KEY:
+                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0x80, 255, 255, 255, 255);
+                gDPSetEnvColor(POLY_OPA_DISP++, 99, 90, 183, 255);
+                break;
+            case RI_STONE_TOWER_BOSS_KEY:
+                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0x80, 255, 255, 255, 255);
+                gDPSetEnvColor(POLY_OPA_DISP++, 177, 165, 83, 255);
+                break;
+            default:
+                break;
+        }
 
-    MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gPlayState->state.gfxCtx);
-    gSPDisplayList(POLY_OPA_DISP++, gGiBossKeyCopyDL);
+        MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gPlayState->state.gfxCtx);
+        gSPDisplayList(POLY_OPA_DISP++, gGiBossKeyCopyDL);
+    }
 
     Gfx_SetupDL25_Xlu(gPlayState->state.gfxCtx);
 
@@ -496,6 +504,12 @@ void Rando::DrawItem(RandoItemId randoItemId, RandoCheckId randoCheckId, Actor* 
     if (actor != NULL) {
         func_800B8118(actor, gPlayState, 0);
         func_800B8050(actor, gPlayState, 0);
+    }
+
+    // OoTMM: a check with no exact MM art stores only a CAMC-category representative RandoItemId
+    // (made every unmapped major render as a hookshot); draw the real foreign OoT model when one exists.
+    if (randoCheckId != RC_UNKNOWN && ootmm::twos2h::OotmmDrawForeignRcModel(randoCheckId, gPlayState)) {
+        return;
     }
 
     switch (randoItemId) {

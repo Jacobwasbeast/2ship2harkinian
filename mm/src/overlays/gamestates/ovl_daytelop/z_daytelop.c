@@ -13,6 +13,7 @@
 
 #include "BenPort.h"
 #include "assets/2s2h_assets.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSavePrompt.h" // Ootmm2s2h_PauseSaveActive (session gate)
 
 // unused
 UNK_TYPE D_808158E0[] = {
@@ -81,6 +82,13 @@ void DayTelop_Update(DayTelopState* this, GameState* thisx) {
         } else {
             gSaveContext.nextCutsceneIndex = 0xFFF6;
             gSaveContext.save.day = 1;
+            // OoTMM (og parity): the new cycle starts at the Clock Tower exit (not the Happy Mask Salesman intro cutscene); the clock gate then skips to the first owned half-day.
+            if (Ootmm2s2h_PauseSaveActive()) {
+                gSaveContext.gameMode = GAMEMODE_NORMAL;
+                gSaveContext.nextCutsceneIndex = 0;
+                gSaveContext.save.cutsceneIndex = 0;
+                gSaveContext.save.entrance = ENTRANCE(SOUTH_CLOCK_TOWN, 0);
+            }
         }
 
         STOP_GAMESTATE(&this->state);

@@ -1,4 +1,5 @@
 #include "CustomItem.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h"
 #include "2s2h/CustomMessage/CustomMessage.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
 
@@ -91,7 +92,9 @@ void CustomItem00_Init(Actor* actor, PlayState* play) {
 // By default this will just assume the GID was passed in as the rot z, if you want different functionality you should
 // override the draw
 void CustomItem00_Draw(Actor* actor, PlayState* play) {
-    Matrix_Scale(30.0f, 30.0f, 30.0f, MTXMODE_APPLY);
+    // og OoTMM renders world GI at 0.35; calibrate the 0.015 idle scale to that while
+    // preserving the engine's reveal-state ratios (a flat 0.35 oversized the freezing-prompt model).
+    { const float s = 0.35f / 0.015f; Matrix_Scale(s, s, s, MTXMODE_APPLY); }
     GetItem_Draw(play, CUSTOM_ITEM_PARAM);
 }
 
@@ -158,31 +161,38 @@ void CustomItem00_Update(Actor* actor, PlayState* play) {
 
         // If the item has been picked up
         if (enItem00->unk152 > 0) {
-            // Reduce the size a bit, but also makes it visible for HIDE_TILL_OVERHEAD
-            Actor_SetScale(actor, 0.010f);
+            // An open textbox / get-item presentation owns the space above Link's head; hide the
+            // flash and freeze its timer so it resumes after the prompt closes.
+            if (Message_GetState(&play->msgCtx) != TEXT_STATE_NONE ||
+                (player->stateFlags1 & PLAYER_STATE1_400)) {
+                Actor_SetScale(actor, 0.0f);
+            } else {
+                // Reduce the size a bit, but also makes it visible for HIDE_TILL_OVERHEAD
+                Actor_SetScale(actor, 0.010f);
 
-            // Decrement the unk152, which will be used to bob the item up and down
-            enItem00->unk152--;
+                // Decrement the unk152, which will be used to bob the item up and down
+                enItem00->unk152--;
 
-            // Account for the different heights of the player forms
-            f32 height = 45.0f;
-            switch (GET_PLAYER_FORM) {
-                case PLAYER_FORM_DEKU:
-                    height = 35.0f;
-                    break;
-                case PLAYER_FORM_FIERCE_DEITY:
-                    height = 90.0f;
-                    break;
-                case PLAYER_FORM_GORON:
-                    height = 75.0f;
-                    break;
-                case PLAYER_FORM_ZORA:
-                    height = 60.0f;
-                    break;
+                // Account for the different heights of the player forms
+                f32 height = 45.0f;
+                switch (GET_PLAYER_FORM) {
+                    case PLAYER_FORM_DEKU:
+                        height = 35.0f;
+                        break;
+                    case PLAYER_FORM_FIERCE_DEITY:
+                        height = 90.0f;
+                        break;
+                    case PLAYER_FORM_GORON:
+                        height = 75.0f;
+                        break;
+                    case PLAYER_FORM_ZORA:
+                        height = 60.0f;
+                        break;
+                }
+
+                // Bob the item up and down
+                actor->world.pos.y += (height + (Math_SinS(enItem00->unk152 * 15000) * (enItem00->unk152 * 0.3f)));
             }
-
-            // Bob the item up and down
-            actor->world.pos.y += (height + (Math_SinS(enItem00->unk152 * 15000) * (enItem00->unk152 * 0.3f)));
         }
 
         // Finally, once the bobbing animation is done, kill the actor

@@ -20,6 +20,7 @@
 #include "archives/map_name_static/map_name_static.h"
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
 #include "2s2h/Enhancements/Saving/SavingEnhancements.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSavePrompt.h"
 
 #include "2s2h_assets.h"
 
@@ -3571,12 +3572,21 @@ void KaleidoScope_Update(PlayState* play) {
                     if (CHECK_BTN_ALL(input->press.button, BTN_A) || CHECK_BTN_ALL(input->press.button, BTN_CUP)) {
                         if (pauseCtx->promptChoice != PAUSE_PROMPT_YES) {
                             Interface_SetAButtonDoAction(play, DO_ACTION_NONE);
-                            pauseCtx->savePromptState = PAUSE_SAVEPROMPT_STATE_RETURN_TO_MENU;
+                            // OoTMM pause-save: "No" resumes gameplay (OoT-side parity) instead of rolling back to the pause main page.
+                            if (Ootmm2s2h_PauseSaveActive()) {
+                                pauseCtx->savePromptState = PAUSE_SAVEPROMPT_STATE_3;
+                                sPauseMenuVerticalOffset = -6240.0f;
+                                D_8082B90C = pauseCtx->roll;
+                                Audio_PlaySfx_PauseMenuOpenOrClose(SFX_PAUSE_MENU_CLOSE);
+                            } else {
+                                pauseCtx->savePromptState = PAUSE_SAVEPROMPT_STATE_RETURN_TO_MENU;
+                            }
                         } else {
                             Audio_PlaySfx(NA_SE_SY_PIECE_OF_HEART);
                             // 2S2H [Enhancement] Persist this in case the user is 0th daying
                             bool currentOwlSaveState = gSaveContext.save.isOwlSave;
-                            if (CVarGetInteger("gEnhancements.Saving.PauseSave", 0)) {
+                            // OoTMM sessions force the pause-save mechanic on (OoT-style save anywhere).
+                            if (CVarGetInteger("gEnhancements.Saving.PauseSave", 0) || Ootmm2s2h_PauseSaveActive()) {
                                 gSaveContext.save.isOwlSave = true;
                                 SavingEnhancements_PersistSaveEntranceInfo();
                                 SavingEnhancements_AdvancePlaytime();
@@ -3589,7 +3599,8 @@ void KaleidoScope_Update(PlayState* play) {
                                     255) { // 2S2H [Enhancement] Don't let them save if they are in debug save
                                 pauseCtx->savePromptState = PAUSE_SAVEPROMPT_STATE_5;
                             } else {
-                                if (CVarGetInteger("gEnhancements.Saving.PauseSave", 0)) {
+                                if (CVarGetInteger("gEnhancements.Saving.PauseSave", 0) ||
+                                    Ootmm2s2h_PauseSaveActive()) {
                                     Sram_SetFlashPagesOwlSave(
                                         sramCtx,
                                         gFlashOwlSaveStartPages[gSaveContext.fileNum * FLASH_SAVE_MAIN_MULTIPLIER],
@@ -3602,6 +3613,8 @@ void KaleidoScope_Update(PlayState* play) {
                                                               gFlashSaveNumPages[gSaveContext.fileNum]);
                                     Sram_StartWriteToFlashDefault(sramCtx);
                                 }
+                                // OoTMM: queue the post-save options prompt (Continue / Return to Spawn / Quit to Menu); opens once the pause menu closes.
+                                Ootmm2s2h_QueueSaveOptionsPrompt();
                                 pauseCtx->savePromptState = PAUSE_SAVEPROMPT_STATE_4;
                             }
                             sDelayTimer = 90;
@@ -3614,8 +3627,16 @@ void KaleidoScope_Update(PlayState* play) {
                         Audio_PlaySfx_PauseMenuOpenOrClose(SFX_PAUSE_MENU_CLOSE);
                     } else if (CHECK_BTN_ALL(input->press.button, BTN_B)) {
                         Interface_SetAButtonDoAction(play, DO_ACTION_NONE);
-                        pauseCtx->savePromptState = PAUSE_SAVEPROMPT_STATE_RETURN_TO_MENU;
-                        D_8082B90C = pauseCtx->roll;
+                        if (Ootmm2s2h_PauseSaveActive()) {
+                            // OoTMM pause-save: backing out resumes gameplay (OoT-side parity).
+                            pauseCtx->savePromptState = PAUSE_SAVEPROMPT_STATE_3;
+                            sPauseMenuVerticalOffset = -6240.0f;
+                            D_8082B90C = pauseCtx->roll;
+                            Audio_PlaySfx_PauseMenuOpenOrClose(SFX_PAUSE_MENU_CLOSE);
+                        } else {
+                            pauseCtx->savePromptState = PAUSE_SAVEPROMPT_STATE_RETURN_TO_MENU;
+                            D_8082B90C = pauseCtx->roll;
+                        }
                     }
                     break;
 

@@ -1,4 +1,5 @@
 #include "ActorBehavior.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h" // CSMC agony gate
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/CustomItem/CustomItem.h"
 #include "2s2h/ObjectExtension/ActorListIndex.h"
@@ -136,6 +137,10 @@ RandoCheckId IdentifyCrate(Actor* actor) {
     return randoCheckId;
 }
 
+// Ootmm2s2hCsmcBakedDlForType (Ootmm2s2hForeignModels.cpp): og-parity CSMC art baked into the
+// mods archive; nullptr = keep native art.
+extern "C" void* Ootmm2s2hCsmcBakedDlForType(const char* family, int randoItemType);
+
 void ObjKibako_RandoDraw(Actor* actor, PlayState* play) {
     if (!CVarGetInteger("gRando.CSMC", 0)) {
         Gfx_DrawDListOpa(play, (Gfx*)gSmallJunkCrateDL);
@@ -144,7 +149,15 @@ void ObjKibako_RandoDraw(Actor* actor, PlayState* play) {
 
     RandoCheckId randoCheckId = Rando::ActorBehavior::GetObjectRandoCheckId(actor);
     RandoItemId randoItemId = Rando::ConvertItem(RANDO_SAVE_CHECKS[randoCheckId].randoItemId, randoCheckId);
-    RandoItemType randoItemType = Rando::StaticData::Items[randoItemId].randoItemType;
+    RandoItemType randoItemType =
+        ootmm::twos2h::Ootmm2s2hCsmcEffectiveType(Rando::StaticData::Items[randoItemId].randoItemType);
+
+    if (ootmm::twos2h::HasPcSeed()) {
+        if (void* baked = Ootmm2s2hCsmcBakedDlForType("SmallCrate", randoItemType)) {
+            Gfx_DrawDListOpa(play, (Gfx*)baked);
+            return;
+        }
+    }
 
     switch (randoItemType) {
         case RITYPE_BOSS_KEY:
@@ -185,7 +198,15 @@ void ObjKibako2_RandoDraw(Actor* actor, PlayState* play) {
 
     RandoCheckId randoCheckId = Rando::ActorBehavior::GetObjectRandoCheckId(actor);
     RandoItemId randoItemId = Rando::ConvertItem(RANDO_SAVE_CHECKS[randoCheckId].randoItemId, randoCheckId);
-    RandoItemType randoItemType = Rando::StaticData::Items[randoItemId].randoItemType;
+    RandoItemType randoItemType =
+        ootmm::twos2h::Ootmm2s2hCsmcEffectiveType(Rando::StaticData::Items[randoItemId].randoItemType);
+
+    if (ootmm::twos2h::HasPcSeed()) {
+        if (void* baked = Ootmm2s2hCsmcBakedDlForType("Crate", randoItemType)) {
+            Gfx_DrawDListOpa(play, (Gfx*)baked);
+            return;
+        }
+    }
 
     switch (randoItemType) {
         case RITYPE_BOSS_KEY:
@@ -270,7 +291,7 @@ void Rando::ActorBehavior::InitObjKibakoBehavior() {
             },
             [](Actor* actor, PlayState* play) {
                 auto& randoSaveCheck = RANDO_SAVE_CHECKS[CUSTOM_ITEM_PARAM];
-                Matrix_Scale(30.0f, 30.0f, 30.0f, MTXMODE_APPLY);
+                { const float s = actor->scale.x > 0.0001f ? 0.35f / actor->scale.x : 30.0f; Matrix_Scale(s, s, s, MTXMODE_APPLY); }
                 Rando::DrawItem(Rando::ConvertItem(randoSaveCheck.randoItemId, (RandoCheckId)CUSTOM_ITEM_PARAM),
                                 (RandoCheckId)CUSTOM_ITEM_PARAM, actor);
             });

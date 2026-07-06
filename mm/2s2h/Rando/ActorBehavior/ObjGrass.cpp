@@ -1,4 +1,5 @@
 #include "ActorBehavior.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h" // CSMC agony gate
 #include <libultraship/bridge/consolevariablebridge.h>
 
 #include "2s2h/CustomItem/CustomItem.h"
@@ -159,10 +160,79 @@ void SpawnGrassDrop(Vec3f pos, RandoCheckId randoCheckId) {
         [](Actor* actor, PlayState* play) {
             auto& randoSaveCheck = RANDO_SAVE_CHECKS[CUSTOM_ITEM_PARAM];
             RandoItemId randoItemId = Rando::ConvertItem(randoSaveCheck.randoItemId);
-            Matrix_Scale(30.0f, 30.0f, 30.0f, MTXMODE_APPLY);
+            { const float s = actor->scale.x > 0.0001f ? 0.35f / actor->scale.x : 30.0f; Matrix_Scale(s, s, s, MTXMODE_APPLY); }
             Rando::DrawItem(Rando::ConvertItem(randoSaveCheck.randoItemId, (RandoCheckId)CUSTOM_ITEM_PARAM),
                             (RandoCheckId)CUSTOM_ITEM_PARAM, actor);
         });
+}
+
+// Ootmm2s2hCsmcBakedDlForType (Ootmm2s2hForeignModels.cpp): og-parity CSMC art baked into the
+// mods archive; nullptr = keep native art. Shared with the OoTMM *ForType fallback below.
+extern "C" void* Ootmm2s2hCsmcBakedDlForType(const char* family, int randoItemType);
+
+Gfx* Rando::ActorBehavior::GetObjGrassDListForType(RandoItemType randoItemType) {
+    if (ootmm::twos2h::HasPcSeed()) {
+        if (void* baked = Ootmm2s2hCsmcBakedDlForType("Bush", randoItemType)) {
+            return (Gfx*)baked;
+        }
+    }
+    switch (randoItemType) {
+        case RITYPE_BOSS_KEY:
+            return (Gfx*)gRandoBushBossKeyDL;
+        case RITYPE_HEALTH:
+            return (Gfx*)gRandoBushHeartDL;
+        case RITYPE_LESSER:
+            return (Gfx*)gRandoBushMinorDL;
+        case RITYPE_MAJOR:
+            return (Gfx*)gRandoBushMajorDL;
+        case RITYPE_MASK:
+            return (Gfx*)gRandoBushMaskDL;
+        case RITYPE_SKULLTULA_TOKEN:
+            return (Gfx*)gRandoBushTokenDL;
+        case RITYPE_SMALL_KEY:
+            return (Gfx*)gRandoBushSmallKeyDL;
+        case RITYPE_STRAY_FAIRY:
+            return (Gfx*)gRandoBushFairyDL;
+        case RITYPE_JUNK:
+            return (Gfx*)gRandoBushJunkDL;
+        default:
+            return (Gfx*)gRandoBushDL;
+    }
+}
+
+Gfx* Rando::ActorBehavior::GetObjGrassXluDListForType(RandoItemType randoItemType) {
+    switch (randoItemType) {
+        case RITYPE_BOSS_KEY:
+            return (Gfx*)gRandoBushBossKeyXluDL;
+        case RITYPE_HEALTH:
+            return (Gfx*)gRandoBushHeartXluDL;
+        case RITYPE_LESSER:
+            return (Gfx*)gRandoBushMinorXluDL;
+        case RITYPE_MAJOR:
+            return (Gfx*)gRandoBushMajorXluDL;
+        case RITYPE_MASK:
+            return (Gfx*)gRandoBushMaskXluDL;
+        case RITYPE_SKULLTULA_TOKEN:
+            return (Gfx*)gRandoBushTokenXluDL;
+        case RITYPE_SMALL_KEY:
+            return (Gfx*)gRandoBushSmallKeyXluDL;
+        case RITYPE_STRAY_FAIRY:
+            return (Gfx*)gRandoBushFairyXluDL;
+        case RITYPE_JUNK:
+            return (Gfx*)gRandoBushJunkXluDL;
+        default:
+            return (Gfx*)gRandoBushXluDL;
+    }
+}
+
+void Rando::ActorBehavior::EnKusaBushRandoDrawForType(Actor* actor, PlayState* play, RandoItemType randoItemType) {
+    (void)actor;
+    Gfx_DrawDListOpa(play, GetObjGrassDListForType(randoItemType));
+}
+
+static RandoItemType GrassTypeForCheck(RandoCheckId randoCheckId) {
+    RandoItemId randoItemId = Rando::ConvertItem(RANDO_SAVE_CHECKS[randoCheckId].randoItemId, randoCheckId);
+    return ootmm::twos2h::Ootmm2s2hCsmcEffectiveType(Rando::StaticData::Items[randoItemId].randoItemType);
 }
 
 void EnKusaBush_RandoDraw(Actor* actor, PlayState* play) {
@@ -170,130 +240,28 @@ void EnKusaBush_RandoDraw(Actor* actor, PlayState* play) {
         Gfx_DrawDListOpa(play, (Gfx*)gRandoBushDL);
         return;
     }
-
     RandoCheckId randoCheckId = Rando::ActorBehavior::GetObjectRandoCheckId(actor);
-    RandoItemId randoItemId = Rando::ConvertItem(RANDO_SAVE_CHECKS[randoCheckId].randoItemId, randoCheckId);
-    RandoItemType randoItemType = Rando::StaticData::Items[randoItemId].randoItemType;
-
-    switch (randoItemType) {
-        case RITYPE_BOSS_KEY:
-            Gfx_DrawDListOpa(play, (Gfx*)gRandoBushBossKeyDL);
-            break;
-        case RITYPE_HEALTH:
-            Gfx_DrawDListOpa(play, (Gfx*)gRandoBushHeartDL);
-            break;
-        case RITYPE_LESSER:
-            Gfx_DrawDListOpa(play, (Gfx*)gRandoBushMinorDL);
-            break;
-        case RITYPE_MAJOR:
-            Gfx_DrawDListOpa(play, (Gfx*)gRandoBushMajorDL);
-            break;
-        case RITYPE_MASK:
-            Gfx_DrawDListOpa(play, (Gfx*)gRandoBushMaskDL);
-            break;
-        case RITYPE_SKULLTULA_TOKEN:
-            Gfx_DrawDListOpa(play, (Gfx*)gRandoBushTokenDL);
-            break;
-        case RITYPE_SMALL_KEY:
-            Gfx_DrawDListOpa(play, (Gfx*)gRandoBushSmallKeyDL);
-            break;
-        case RITYPE_STRAY_FAIRY:
-            Gfx_DrawDListOpa(play, (Gfx*)gRandoBushFairyDL);
-            break;
-        case RITYPE_JUNK:
-            Gfx_DrawDListOpa(play, (Gfx*)gRandoBushJunkDL);
-            break;
-        default:
-            Gfx_DrawDListOpa(play, (Gfx*)gRandoBushDL);
-            break;
-    }
+    Rando::ActorBehavior::EnKusaBushRandoDrawForType(actor, play, GrassTypeForCheck(randoCheckId));
 }
 
 Gfx* GetObjGrassDList(RandoCheckId randoCheckId) {
     if (!CVarGetInteger("gRando.CSMC", 0)) {
         return (Gfx*)gRandoBushDL;
     }
-
-    RandoItemId randoItemId = Rando::ConvertItem(RANDO_SAVE_CHECKS[randoCheckId].randoItemId, randoCheckId);
-    RandoItemType randoItemType = Rando::StaticData::Items[randoItemId].randoItemType;
-
-    switch (randoItemType) {
-        case RITYPE_BOSS_KEY:
-            return (Gfx*)gRandoBushBossKeyDL;
-            break;
-        case RITYPE_HEALTH:
-            return (Gfx*)gRandoBushHeartDL;
-            break;
-        case RITYPE_LESSER:
-            return (Gfx*)gRandoBushMinorDL;
-            break;
-        case RITYPE_MAJOR:
-            return (Gfx*)gRandoBushMajorDL;
-            break;
-        case RITYPE_MASK:
-            return (Gfx*)gRandoBushMaskDL;
-            break;
-        case RITYPE_SKULLTULA_TOKEN:
-            return (Gfx*)gRandoBushTokenDL;
-            break;
-        case RITYPE_SMALL_KEY:
-            return (Gfx*)gRandoBushSmallKeyDL;
-            break;
-        case RITYPE_STRAY_FAIRY:
-            return (Gfx*)gRandoBushFairyDL;
-            break;
-        case RITYPE_JUNK:
-            return (Gfx*)gRandoBushJunkDL;
-            break;
-        default:
-            return (Gfx*)gRandoBushDL;
-            break;
-    }
+    return Rando::ActorBehavior::GetObjGrassDListForType(GrassTypeForCheck(randoCheckId));
 }
 
 Gfx* GetObjGrassXluDList(RandoCheckId randoCheckId) {
     if (!CVarGetInteger("gRando.CSMC", 0)) {
         return (Gfx*)gRandoBushXluDL;
     }
-
-    RandoItemId randoItemId = Rando::ConvertItem(RANDO_SAVE_CHECKS[randoCheckId].randoItemId, randoCheckId);
-    RandoItemType randoItemType = Rando::StaticData::Items[randoItemId].randoItemType;
-
-    switch (randoItemType) {
-        case RITYPE_BOSS_KEY:
-            return (Gfx*)gRandoBushBossKeyXluDL;
-            break;
-        case RITYPE_HEALTH:
-            return (Gfx*)gRandoBushHeartXluDL;
-            break;
-        case RITYPE_LESSER:
-            return (Gfx*)gRandoBushMinorXluDL;
-            break;
-        case RITYPE_MAJOR:
-            return (Gfx*)gRandoBushMajorXluDL;
-            break;
-        case RITYPE_MASK:
-            return (Gfx*)gRandoBushMaskXluDL;
-            break;
-        case RITYPE_SKULLTULA_TOKEN:
-            return (Gfx*)gRandoBushTokenXluDL;
-            break;
-        case RITYPE_SMALL_KEY:
-            return (Gfx*)gRandoBushSmallKeyXluDL;
-            break;
-        case RITYPE_STRAY_FAIRY:
-            return (Gfx*)gRandoBushFairyXluDL;
-            break;
-        case RITYPE_JUNK:
-            return (Gfx*)gRandoBushJunkXluDL;
-            break;
-        default:
-            return (Gfx*)gRandoBushXluDL;
-            break;
-    }
+    return Rando::ActorBehavior::GetObjGrassXluDListForType(GrassTypeForCheck(randoCheckId));
 }
 
-void ObjGrass_RandoDrawOpa(ObjGrass* objGrass, ObjGrassElement* grassElem, s32 j, RandoCheckId randoCheckId) {
+// Global-scope bodies: OPEN_DISPS block-declares FrameInterpolation helpers; inside a namespaced
+// definition they'd be new C++-linkage symbols (unresolved at link) instead of the global extern "C" ones.
+static void ObjGrass_RandoDrawOpaForTypeImpl(ObjGrass* objGrass, ObjGrassElement* grassElem, s32 j,
+                                             RandoItemType randoItemType) {
     Vec3s rot = { 0, 0, 0 };
     OPEN_DISPS(gPlayState->state.gfxCtx);
     rot.y = grassElem->rotY;
@@ -304,12 +272,13 @@ void ObjGrass_RandoDrawOpa(ObjGrass* objGrass, ObjGrassElement* grassElem, s32 j
     }
 
     MATRIX_FINALIZE_AND_LOAD(POLY_OPA_DISP++, gPlayState->state.gfxCtx);
-    gSPDisplayList(POLY_OPA_DISP++, GetObjGrassDList(randoCheckId));
+    gSPDisplayList(POLY_OPA_DISP++, Rando::ActorBehavior::GetObjGrassDListForType(randoItemType));
     gSPDisplayList(POLY_OPA_DISP++, (Gfx*)gObjGrass_D_809AA9F0);
     CLOSE_DISPS(gPlayState->state.gfxCtx);
 }
 
-void ObjGrass_RandoDrawXlu(ObjGrass* objGrass, ObjGrassElement* grassElem, RandoCheckId randoCheckId) {
+static void ObjGrass_RandoDrawXluForTypeImpl(ObjGrass* objGrass, ObjGrassElement* grassElem,
+                                             RandoItemType randoItemType) {
     Vec3s rot = { 0, 0, 0 };
     OPEN_DISPS(gPlayState->state.gfxCtx);
     rot.y = grassElem->rotY;
@@ -318,9 +287,30 @@ void ObjGrass_RandoDrawXlu(ObjGrass* objGrass, ObjGrassElement* grassElem, Rando
 
     MATRIX_FINALIZE_AND_LOAD(POLY_XLU_DISP++, gPlayState->state.gfxCtx);
     gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, 255, 255, 255, grassElem->alpha);
-    gSPDisplayList(POLY_XLU_DISP++, GetObjGrassXluDList(randoCheckId));
+    gSPDisplayList(POLY_XLU_DISP++, Rando::ActorBehavior::GetObjGrassXluDListForType(randoItemType));
     gSPDisplayList(POLY_XLU_DISP++, (Gfx*)gObjGrass_D_809AAA68);
     CLOSE_DISPS(gPlayState->state.gfxCtx);
+}
+
+void Rando::ActorBehavior::ObjGrassRandoDrawOpaForType(ObjGrass* objGrass, ObjGrassElement* grassElem, s32 j,
+                                                       RandoItemType randoItemType) {
+    ObjGrass_RandoDrawOpaForTypeImpl(objGrass, grassElem, j, randoItemType);
+}
+
+void Rando::ActorBehavior::ObjGrassRandoDrawXluForType(ObjGrass* objGrass, ObjGrassElement* grassElem,
+                                                       RandoItemType randoItemType) {
+    ObjGrass_RandoDrawXluForTypeImpl(objGrass, grassElem, randoItemType);
+}
+
+void ObjGrass_RandoDrawOpa(ObjGrass* objGrass, ObjGrassElement* grassElem, s32 j, RandoCheckId randoCheckId) {
+    Rando::ActorBehavior::ObjGrassRandoDrawOpaForType(
+        objGrass, grassElem, j,
+        CVarGetInteger("gRando.CSMC", 0) ? GrassTypeForCheck(randoCheckId) : RITYPE_MAX);
+}
+
+void ObjGrass_RandoDrawXlu(ObjGrass* objGrass, ObjGrassElement* grassElem, RandoCheckId randoCheckId) {
+    Rando::ActorBehavior::ObjGrassRandoDrawXluForType(
+        objGrass, grassElem, CVarGetInteger("gRando.CSMC", 0) ? GrassTypeForCheck(randoCheckId) : RITYPE_MAX);
 }
 
 void Rando::ActorBehavior::InitObjGrassBehavior() {

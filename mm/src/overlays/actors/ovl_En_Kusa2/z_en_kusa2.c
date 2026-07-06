@@ -6,6 +6,7 @@
 
 #include "prevent_bss_reordering.h"
 #include "z_en_kusa2.h"
+#include "GameInteractor/GameInteractor.h"
 #include "objects/gameplay_field_keep/gameplay_field_keep.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 
@@ -322,7 +323,10 @@ void func_80A5BD14(EnKusa2* this, PlayState* play, s32 arg2) {
         if (kusa2->unk_1BC > 8) {
             kusa2->unk_1BC = 8;
         }
-        Item_DropCollectible(play, &this->actor.world.pos, D_80A5EB24[kusa2->unk_1BC]);
+        // kusa2 (manager) is the setup-list actor carrying the clump's identity; children are dynamically spawned (no actor-list index), so pass both.
+        if (GameInteractor_Should(VB_KUSA2_DROP_COLLECTIBLE, true, &this->actor, kusa2->unk_1BC, &kusa2->actor)) {
+            Item_DropCollectible(play, &this->actor.world.pos, D_80A5EB24[kusa2->unk_1BC]);
+        }
         kusa2->unk_1BC += arg2;
     }
 }
@@ -1381,7 +1385,9 @@ void EnKusa2_Draw(Actor* thisx, PlayState* play) {
             (this->actor.projectedPos.z < 400.0f)) {
             func_80A5B954(&D_80A60908[this->unk_1CE], 0.0015f);
         }
-        Gfx_DrawDListOpa(play, gKusaBushType1DL);
+        if (GameInteractor_Should(VB_KUSA2_BUSH_DRAW, true, this)) {
+            Gfx_DrawDListOpa(play, gKusaBushType1DL);
+        }
     } else if (this->actor.projectedPos.z < 1300.0f) {
         func_80A5E80C(play, (1300.0f - this->actor.projectedPos.z) * 2.55f);
     }
@@ -1397,14 +1403,18 @@ void func_80A5E9B4(Actor* thisx, PlayState* play) {
     sp18.z = thisx->shape.rot.z + D_80A5EAFC.z;
     Matrix_SetTranslateRotateYXZ(thisx->world.pos.x, thisx->world.pos.y, thisx->world.pos.z, &sp18);
     Matrix_Scale(thisx->scale.x, thisx->scale.y, thisx->scale.z, MTXMODE_APPLY);
-    Gfx_DrawDListOpa(play, gKusaBushType1DL);
+    if (GameInteractor_Should(VB_KUSA2_BUSH_DRAW, true, thisx)) {
+        Gfx_DrawDListOpa(play, gKusaBushType1DL);
+    }
 }
 
 void func_80A5EA48(Actor* thisx, PlayState* play) {
     EnKusa2* this = (EnKusa2*)thisx;
 
     if (this->unk_1CF == 0xFF) {
-        Gfx_DrawDListOpa(play, gKusaBushType1DL);
+        if (GameInteractor_Should(VB_KUSA2_BUSH_DRAW, true, this)) {
+            Gfx_DrawDListOpa(play, gKusaBushType1DL);
+        }
     } else {
         func_80A5E80C(play, this->unk_1CF);
     }

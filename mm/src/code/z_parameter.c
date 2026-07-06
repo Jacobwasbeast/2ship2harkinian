@@ -8027,11 +8027,19 @@ void Interface_DrawPerfectLetters(PlayState* play) {
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+// Ootmm2s2hClocks.cpp — og Interface_SkipMoonCrash port; returns true when it handled the crash.
+s32 Ootmm2s2h_HandleMoonCrash(PlayState* play);
+
 void Interface_StartMoonCrash(PlayState* play) {
     GameInteractor_ExecuteBeforeMoonCrash();
 
     if (play->actorCtx.flags & ACTORCTX_FLAG_TELESCOPE_ON) {
         SEQCMD_DISABLE_PLAY_SEQUENCES(false);
+    }
+
+    // OoTMM (og mm/interface.c Interface_SkipMoonCrash): moonCrash=cycle restarts the cycle at the Clock Tower exit instead of the Termina Field destruction cutscene.
+    if (Ootmm2s2h_HandleMoonCrash(play)) {
+        return;
     }
 
     gSaveContext.save.day = 4;

@@ -6,6 +6,7 @@
 #include "prevent_bss_reordering.h"
 #include "z_obj_flowerpot.h"
 #include "objects/object_flowerpot/object_flowerpot.h"
+#include "2s2h/GameInteractor/GameInteractor.h"
 
 #define FLAGS 0x00000000
 
@@ -185,6 +186,9 @@ void func_80A1B840(MtxF* matrix) {
 }
 
 void func_80A1B914(ObjFlowerpot* this, PlayState* play) {
+    if (!GameInteractor_Should(VB_FLOWERPOT_DROP_COLLECTIBLE, true, &this->actor, 1)) {
+        return;
+    }
     if (!(this->unk_1EA & 4)) {
         s32 temp_v0 = func_800A8150(ENOBJFLOWERPOT_GET_3F(&this->actor));
 
@@ -198,6 +202,8 @@ void func_80A1B914(ObjFlowerpot* this, PlayState* play) {
 }
 
 void func_80A1B994(ObjFlowerpot* this, PlayState* play) {
+    // The pot piece drops nothing in vanilla; a handler can attach a drop to the break.
+    GameInteractor_Should(VB_FLOWERPOT_DROP_COLLECTIBLE, true, &this->actor, 0);
     SoundSource_PlaySfxAtFixedWorldPos(play, &this->actor.world.pos, 20, NA_SE_EV_POT_BROKEN);
 }
 

@@ -5,6 +5,7 @@
  */
 
 #include "z_obj_comb.h"
+#include "GameInteractor/GameInteractor.h"
 #include "objects/object_comb/object_comb.h"
 
 #define FLAGS 0x00000000
@@ -262,6 +263,10 @@ void func_8098D6E0(ObjComb* this, PlayState* play) {
 
 void func_8098D870(ObjComb* this, PlayState* play) {
     s32 temp_v0 = func_800A8150(OBJCOMB_GET_3F(&this->actor));
+
+    if (!GameInteractor_Should(VB_COMB_DROP_COLLECTIBLE, true, &this->actor)) {
+        return;
+    }
 
     if (temp_v0 >= 0) {
         Item_DropCollectible(play, &this->actor.world.pos, ((OBJCOMB_GET_7F00(&this->actor)) << 8) | temp_v0);

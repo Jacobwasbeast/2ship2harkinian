@@ -6,6 +6,7 @@
 
 #include "z_en_tubo_trap.h"
 #include "objects/gameplay_dangeon_keep/gameplay_dangeon_keep.h"
+#include "2s2h/GameInteractor/GameInteractor.h"
 
 #define FLAGS 0x00000000
 
@@ -77,6 +78,11 @@ void EnTuboTrap_Destroy(Actor* thisx, PlayState* play) {
 void EnTuboTrap_DropCollectible(EnTuboTrap* this, PlayState* play) {
     s32 itemParam = ((this->actor.params >> 8) & 0x3F);
     s32 dropItem00Id = func_800A8150(itemParam);
+
+    // OoTMM: a shuffled flying pot drops its check instead of the vanilla drop path, including pots with an empty vanilla drop table (og EnTuboTrap_SpawnShuffledDrop).
+    if (!GameInteractor_Should(VB_FLYING_POT_DROP_COLLECTIBLE, true, this)) {
+        return;
+    }
 
     if (dropItem00Id > ITEM00_NO_DROP) {
         Item_DropCollectible(play, &this->actor.world.pos, ((this->actor.params & 0x7F) << 8) | dropItem00Id);

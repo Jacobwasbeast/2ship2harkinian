@@ -3,6 +3,9 @@
 
 #include "Rando/Rando.h"
 
+struct ObjGrass;
+struct ObjGrassElement;
+
 namespace Rando {
 
 namespace ActorBehavior {
@@ -12,6 +15,19 @@ void OnFileLoad();
 
 RandoCheckId GetObjectRandoCheckId(void* actor);
 void SetObjectRandoCheckId(const void* object, RandoCheckId rc);
+
+// Type-based CSMC grass draws (ObjGrass.cpp), shared with the OoTMM fallback so grass known
+// only by the xflag identity still renders its CSMC color; RITYPE_MAX = vanilla-look rando bush.
+Gfx* GetObjGrassDListForType(RandoItemType randoItemType);
+Gfx* GetObjGrassXluDListForType(RandoItemType randoItemType);
+void EnKusaBushRandoDrawForType(Actor* actor, PlayState* play, RandoItemType randoItemType);
+void ObjGrassRandoDrawOpaForType(::ObjGrass* objGrass, ::ObjGrassElement* grassElem, s32 j,
+                                 RandoItemType randoItemType);
+void ObjGrassRandoDrawXluForType(::ObjGrass* objGrass, ::ObjGrassElement* grassElem, RandoItemType randoItemType);
+
+// Type-based CSMC pot draw (ObjTsubo.cpp), shared with the OoTMM fallback so pots known only
+// by the xflag identity still render their CSMC texture.
+void ObjTsuboRandoDrawForType(Actor* actor, PlayState* play, RandoItemType randoItemType);
 
 void InitDmChar01Behavior();
 void InitDmChar05Behavior();

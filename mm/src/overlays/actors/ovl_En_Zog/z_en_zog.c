@@ -6,6 +6,7 @@
 
 #include "z_en_zog.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hAdultLink.h"
 
 #define FLAGS (ACTOR_FLAG_ATTENTION_ENABLED | ACTOR_FLAG_FRIENDLY)
 
@@ -914,7 +915,8 @@ void func_80B94E34(EnZog* this, PlayState* play) {
     }
 
     if (ABS_ALT(this->actor.yawTowardsPlayer - this->actor.world.rot.y) > 0x5000) {
-        Actor_OfferGetItem(&this->actor, play, GI_NONE, 60.0f, 40.0f);
+        // OoTMM [AdultLink] taller adult needs a larger vertical grab range (OoTMM En_Zog.c EnZog_OfferGrab).
+        Actor_OfferGetItem(&this->actor, play, GI_NONE, 60.0f, Ootmm2s2hIsAdultLink() ? 96.0f : 40.0f);
     }
 
     if (this->unk_324 > 0) {
