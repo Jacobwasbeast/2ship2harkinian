@@ -114,6 +114,7 @@ if(EXISTS "${OOTMMPC_CORE_DIR}/include/ootmm/Runtime.hpp")
         "${OOTMMPC_CORE_DIR}/src/Runtime.cpp"
         "${OOTMMPC_CORE_DIR}/src/Seed.cpp"
         "${OOTMMPC_CORE_DIR}/src/SimpleJson.cpp"
+        "${OOTMMPC_CORE_DIR}/src/SpecialCond.cpp"
     )
     list(APPEND ship__ ${OOTMMPC_CORE_SOURCES})
     source_group("ootmm_core" FILES ${OOTMMPC_CORE_SOURCES})

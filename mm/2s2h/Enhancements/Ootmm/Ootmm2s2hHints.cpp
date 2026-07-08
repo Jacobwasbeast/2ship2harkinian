@@ -110,6 +110,19 @@ void RegisterOotmm2s2hHints() {
             *loadFromMessageTable = false;
             CustomMessage::LoadCustomMessageIntoFont(entry);
         });
+
+    // og comboTextHijackDungeonRewardHints (text.c:1206-1220): green target spot (text 0x1C18) reveals the four temple-remains regions (dungeonRewards[9..12]).
+    GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnOpenText>(
+        0x1C18, [](u16* textId, bool* loadFromMessageTable) {
+            const ootmm::Seed* seed = ActiveSeedWithHints();
+            if (seed == nullptr) {
+                return;
+            }
+            CustomMessage::Entry entry;
+            entry.msg = FromMarkup(ootmm::hints::RemainsHintText(*seed));
+            *loadFromMessageTable = false;
+            CustomMessage::LoadCustomMessageIntoFont(entry);
+        });
 }
 
 } // namespace

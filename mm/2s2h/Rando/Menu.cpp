@@ -93,6 +93,8 @@ static void DrawOotmmPcTab() {
             status = "No seed path set.";
         } else if (ootmm::twos2h::LoadPcSeedFile(std::filesystem::path(seedPath))) {
             status = "Loaded PC seed.";
+            // No coordinator here: persist the OoTMM ledger so collected checks survive relaunches.
+            ootmm::twos2h::EnableStandalonePersistence();
             Ship::Context::GetInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
         } else {
             status = "Failed to load PC seed.";
@@ -1253,11 +1255,8 @@ static void DrawHintsTab() {
 }
 
 void Rando::RegisterMenu() {
-    // OoTMM coordinator sessions: this menu configures the native randomizer (meaningless for an
-    // OoTMM seed, can corrupt one mid-session), so the tab is not registered.
-    if (ootmm::twos2h::CoordinatorActive()) {
-        return;
-    }
+    // Never register: this menu configures the NATIVE randomizer and can corrupt an OoTMM seed mid-session.
+    return;
     mBenMenu->AddMenuEntry("Rando", "gSettings.Menu.RandoSidebarSection");
     mBenMenu->AddSidebarEntry("Rando", "General", 1);
     WidgetPath path = { "Rando", "General", SECTION_COLUMN_1 };

@@ -92,9 +92,11 @@ void CustomItem00_Init(Actor* actor, PlayState* play) {
 // By default this will just assume the GID was passed in as the rot z, if you want different functionality you should
 // override the draw
 void CustomItem00_Draw(Actor* actor, PlayState* play) {
-    // og OoTMM renders world GI at 0.35; calibrate the 0.015 idle scale to that while
-    // preserving the engine's reveal-state ratios (a flat 0.35 oversized the freezing-prompt model).
-    { const float s = 0.35f / 0.015f; Matrix_Scale(s, s, s, MTXMODE_APPLY); }
+    // og Item_Decoy draws GI at an ABSOLUTE 0.35; normalize by the live actor scale so drawn size never depends on the presentation state's base scale.
+    if (actor->scale.x > 0.0001f) {
+        const float s = 0.35f / actor->scale.x;
+        Matrix_Scale(s, s, s, MTXMODE_APPLY);
+    }
     GetItem_Draw(play, CUSTOM_ITEM_PARAM);
 }
 
@@ -110,8 +112,9 @@ void CustomItem00_Update(Actor* actor, PlayState* play) {
     EnItem00* enItem00 = (EnItem00*)actor;
     Player* player = GET_PLAYER(play);
 
+    // og ItemDecoy_Update spins its showcased model at 0x200/frame; world drops keep the faster idle spin.
     if (!(CUSTOM_ITEM_FLAGS & CustomItem::STOP_SPINNING)) {
-        actor->shape.rot.y += 960;
+        actor->shape.rot.y += (CUSTOM_ITEM_FLAGS & CustomItem::GIVE_ITEM_CUTSCENE) ? 0x200 : 960;
     }
 
     if (!(CUSTOM_ITEM_FLAGS & CustomItem::STOP_BOBBING)) {
@@ -203,6 +206,10 @@ void CustomItem00_Update(Actor* actor, PlayState* play) {
         // If the item hasn't been picked up and the player is within range
         if (!Actor_HasParent(actor, play) && enItem00->unk152 == -1) {
             Actor_OfferGetItem(actor, play, GI_SHIP, 30.0f, 35.0f);
+        } else if (!(CUSTOM_ITEM_FLAGS & CustomItem::CALLED_ACTION) &&
+                   Message_GetState(&play->msgCtx) != TEXT_STATE_NONE) {
+            // og Item_Decoy exclusivity: hide while ANOTHER presentation's textbox is open; once this actor has CALLED_ACTION the textbox is its OWN and it must keep drawing.
+            Actor_SetScale(actor, 0.0f);
         } else {
             if (enItem00->unk152 == -1) {
                 // actor->shape.yOffset = 1250.0f;

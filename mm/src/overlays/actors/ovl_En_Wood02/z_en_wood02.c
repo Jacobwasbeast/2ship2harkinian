@@ -7,6 +7,7 @@
 #include "z_en_wood02.h"
 #include "objects/object_wood02/object_wood02.h"
 #include <libultraship/bridge/consolevariablebridge.h>
+#include "GameInteractor/GameInteractor.h"
 
 #define FLAGS 0x00000000
 
@@ -342,6 +343,10 @@ void EnWood02_Destroy(Actor* thisx, PlayState* play) {
 }
 
 void func_808C4458(EnWood02* this, PlayState* play, Vec3f* arg2, u16 arg3) {
+    // OoTMM (og EnWood02_DropCustom): false = handler spawned the check's item, skip vanilla drop; MISS stays true and keeps the vanilla drop.
+    if (!GameInteractor_Should(VB_TREE_DROP_COLLECTIBLE, true, &this->actor)) {
+        return;
+    }
     s32 pad[2];
     s32 sp24;
 

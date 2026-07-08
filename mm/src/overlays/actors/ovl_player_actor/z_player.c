@@ -49,6 +49,7 @@
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/CustomMessage/CustomMessage.h"
 #include "2s2h/Enhancements/Ootmm/Ootmm2s2hAdultLink.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hUpgrades.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 
 void Player_Init(Actor* thisx, PlayState* play);
@@ -11705,10 +11706,12 @@ void Player_UpdateInterface(PlayState* play, Player* this) {
         } else if (this->stateFlags2 & PLAYER_STATE2_10000) {
             doActionA = DO_ACTION_GRAB;
         } else if (this->stateFlags2 & PLAYER_STATE2_800) {
-            static u8 D_8085D354[] = { DO_ACTION_1, DO_ACTION_2 };
+            // OoTMM scalesMm (og Player_GetActionAWhileDiving): dive meter follows the scale tier's max depth (120/240/360), extended to og's eight steps; vanilla saves stay within the original two.
+            static u8 D_8085D354[] = { DO_ACTION_1, DO_ACTION_2, DO_ACTION_3, DO_ACTION_4,
+                                       DO_ACTION_5, DO_ACTION_6, DO_ACTION_7, DO_ACTION_8 };
             s32 var_v0;
 
-            var_v0 = ((120.0f - this->actor.depthInWater) / 40.0f);
+            var_v0 = ((Ootmm_MaxDiveDepthMm() - this->actor.depthInWater) / 40.0f);
             var_v0 = CLAMP(var_v0, 0, ARRAY_COUNT(D_8085D354) - 1);
 
             doActionA = D_8085D354[var_v0];
@@ -17544,8 +17547,10 @@ void Player_Action_59(Player* this, PlayState* play) {
             func_808477D0(play, this, sPlayerControlInput, this->actor.velocity.y);
             this->unk_AAA = 0x3E80;
 
+            // OoTMM scalesMm (og Player_GetMaxDiveDepth): dive depth gated by scale tier instead of fixed 120.
             if (CHECK_BTN_ALL(sPlayerControlInput->cur.button, BTN_A) && !Player_ActionHandler_2(this, play) &&
-                !(this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) && (this->actor.depthInWater < 120.0f)) {
+                !(this->actor.bgCheckFlags & BGCHECKFLAG_GROUND) &&
+                (this->actor.depthInWater < Ootmm_MaxDiveDepthMm())) {
                 func_808481CC(play, this, -2.0f);
             } else {
                 this->av1.actionVar1++;

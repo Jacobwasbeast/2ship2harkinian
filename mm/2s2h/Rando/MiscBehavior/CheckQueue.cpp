@@ -1,4 +1,5 @@
 #include "MiscBehavior.h"
+#include <spdlog/spdlog.h>
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/CustomItem/CustomItem.h"
@@ -9,6 +10,7 @@
 #include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h"
 #include "2s2h/Enhancements/Ootmm/Ootmm2s2hBoot.h"
 #include "2s2h/Enhancements/Ootmm/Ootmm2s2hEntrances.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hGoal.h"
 #include "Traps.h"
 
 extern "C" {
@@ -77,6 +79,29 @@ void Rando::MiscBehavior::CheckQueue() {
     // a grotto — the exit resolver keys on it (see Ootmm2s2hEntrances.cpp).
     ootmm::twos2h::MaintainMmGrottoContext(gPlayState);
 
+    // og goal=triforce/triforce3 (triggers.c:176-194): credits fire the moment the final piece is owned — no boss required.
+    {
+        static uint32_t sTriforceThrottle = 0;
+        if (++sTriforceThrottle % 20 == 0 && ootmm::twos2h::HasPcSeed()) {
+            ootmm::Runtime* rt = ootmm::twos2h::ActiveRuntimeMutable();
+            const ootmm::Seed* seed = rt != nullptr ? rt->ActiveSeed() : nullptr;
+            const std::string goal = seed != nullptr ? seed->GetStringSetting("goal", "both") : "both";
+            if ((goal == "triforce" || goal == "triforce3") && !rt->IsItemGranted("goal:triforce_win") &&
+                Ootmm_IsGoalCompleteMm() && gPlayState->transitionTrigger == TRANS_TRIGGER_OFF) {
+                Player* player = GET_PLAYER(gPlayState);
+                if (player != nullptr && !Player_InBlockingCsMode(gPlayState, player)) {
+                    rt->MarkItemGranted("goal:triforce_win");
+                    GameInteractor_ExecuteOnGameCompletion();
+                    GameInteractor::Instance->events.emplace_back(
+                        GIEventTransition{ .entrance = ENTRANCE(TERMINA_FIELD, 0),
+                                           .cutsceneIndex = 0xFFF7,
+                                           .transitionTrigger = TRANS_TRIGGER_START,
+                                           .transitionType = TRANS_TYPE_FADE_BLACK });
+                }
+            }
+        }
+    }
+
     if (queued) {
         return;
     }
@@ -97,6 +122,16 @@ void Rando::MiscBehavior::CheckQueue() {
         auto randoSaveCheck = RANDO_SAVE_CHECKS[randoCheckId];
 
         if (randoSaveCheck.eligible) {
+            // Eligible native rc with no OoTMM placement = stale remnant defaulting to RI_JUNK ("Junk (5 Deku Sticks)" textbox); skip the native give — OoTMM's own path delivers any real item.
+            if (ootmm::twos2h::HasPcSeed() &&
+                ootmm::twos2h::OotmmPlacementForRc(randoCheckId) == nullptr) {
+                SPDLOG_INFO("[OoTMM] CheckQueue: skip native give for unmapped rc {} (no OoTMM placement).",
+                            static_cast<int>(randoCheckId));
+                RANDO_SAVE_CHECKS[randoCheckId].eligible = false;
+                RANDO_SAVE_CHECKS[randoCheckId].obtained = true;
+                continue;
+            }
+
             queued = true;
 
             // og OoTMM presentation: the real placed item decides treatment — fast-buy junk flashes

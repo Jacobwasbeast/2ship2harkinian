@@ -23,6 +23,7 @@ extern "C" PlayState* gPlayState;
 namespace {
 
 std::unordered_set<std::string> gOwnedSouls;
+std::unordered_set<std::string> gShuffledSouls;
 int gSoulsActive = -1;
 int gRoomLackSoul = 0;
 int gLastRoom = -1;
@@ -30,15 +31,36 @@ int gLastRoom = -1;
 bool SoulsActive() {
     if (gSoulsActive < 0) {
         gSoulsActive = 0;
+        gShuffledSouls.clear();
         const ootmm::Runtime* runtime = ootmm::twos2h::ActiveRuntime();
         const ootmm::Seed* seed = runtime != nullptr ? runtime->ActiveSeed() : nullptr;
         if (seed != nullptr) {
             for (const ootmm::ItemPlacement& p : seed->placements) {
-                if (p.item.id.rfind("MM_SOUL", 0) == 0) { gSoulsActive = 1; break; }
+                if (p.item.id.rfind("MM_SOUL", 0) == 0) {
+                    gSoulsActive = 1;
+                    gShuffledSouls.insert(p.item.id);
+                }
             }
         }
     }
     return gSoulsActive == 1;
+}
+
+// Gate only obtainable souls; multiworld placements may live in another world, so the per-category seed setting is the durable shuffled signal.
+bool SoulCategoryShuffled(const std::string& soul) {
+    const ootmm::Runtime* runtime = ootmm::twos2h::ActiveRuntime();
+    const ootmm::Seed* seed = runtime != nullptr ? runtime->ActiveSeed() : nullptr;
+    if (seed == nullptr) return false;
+    if (soul.rfind("MM_SOUL_ENEMY", 0) == 0)  return seed->GetBoolSetting("soulsEnemyMm");
+    if (soul.rfind("MM_SOUL_BOSS", 0) == 0)    return seed->GetBoolSetting("soulsBossMm");
+    if (soul.rfind("MM_SOUL_NPC", 0) == 0)     return seed->GetBoolSetting("soulsNpcMm");
+    if (soul.rfind("MM_SOUL_ANIMAL", 0) == 0)  return seed->GetBoolSetting("soulsAnimalMm");
+    if (soul.rfind("MM_SOUL_MISC", 0) == 0)    return seed->GetBoolSetting("soulsMiscMm");
+    return false;
+}
+
+bool SoulIsShuffled(const std::string& soul) {
+    return gShuffledSouls.find(soul) != gShuffledSouls.end() || SoulCategoryShuffled(soul);
 }
 
 // Ported from OoTMM MM canSpawnSoul (actor id refined by params/scene/room). Returns the
@@ -379,6 +401,10 @@ void RebuildOwnedFromChecks() {
         if (p.item.id.rfind("MM_SOUL", 0) != 0) continue;
         if (runtime->IsCheckCompleted(p.check.game, p.check.id)) gOwnedSouls.insert(p.item.id);
     }
+    // Durable obtained set: starting items / regrants / multiworld deliveries are absent from local placements.
+    for (const std::string& id : runtime->ObtainedItemIds()) {
+        if (id.rfind("MM_SOUL", 0) == 0) gOwnedSouls.insert(id);
+    }
     SPDLOG_INFO("[OoTMM] MM soul shuffle: active={}, owned {} souls", SoulsActive(), gOwnedSouls.size());
 }
 
@@ -401,7 +427,7 @@ static void RegisterOotmm2s2hSouls() {
         const int room = gPlayState->roomCtx.curRoom.num;
         if (room != gLastRoom) { gLastRoom = room; gRoomLackSoul = 0; }
         const std::string soul = SoulForActor(actor->id, (uint16_t)actor->params, gPlayState->sceneId, room);
-        if (!soul.empty() && gOwnedSouls.find(soul) == gOwnedSouls.end()) {
+        if (!soul.empty() && SoulIsShuffled(soul) && gOwnedSouls.find(soul) == gOwnedSouls.end()) {
             *should = false;
             if (soul.rfind("MM_SOUL_ENEMY", 0) == 0 || soul.rfind("MM_SOUL_BOSS", 0) == 0) {
                 gRoomLackSoul = 1;

@@ -22,6 +22,7 @@
 
 #include "ootmm/Camc.hpp"
 #include "ootmm/Runtime.hpp"
+#include "ootmm/SpecialCond.hpp"
 
 #include <spdlog/spdlog.h>
 #include <libultraship/bridge/consolevariablebridge.h>
@@ -179,7 +180,9 @@ const std::unordered_map<std::string, RandoItemId>& MmItemToRI() {
         { "MM_MASK_GARO", RI_MASK_GARO }, { "MM_MASK_CAPTAIN", RI_MASK_CAPTAIN }, { "MM_MASK_GIANT", RI_MASK_GIANT },
         { "MM_SONG_TIME", RI_SONG_TIME }, { "MM_SONG_HEALING", RI_SONG_HEALING }, { "MM_SONG_EPONA", RI_SONG_EPONA },
         { "MM_SONG_SOARING", RI_SONG_SOARING }, { "MM_SONG_STORMS", RI_SONG_STORMS },
-        { "MM_SONG_AWAKENING", RI_SONG_SONATA }, { "MM_SONG_GORON_HALF", RI_SONG_LULLABY_INTRO },
+        // og progressive.c:309: MM_SONG_GORON_HALF is progressive intro -> full lullaby; MM_SONG_GORON is the non-progressive full song.
+        { "MM_SONG_AWAKENING", RI_SONG_SONATA }, { "MM_SONG_GORON_HALF", RI_PROGRESSIVE_LULLABY },
+        { "MM_SONG_GORON", RI_SONG_LULLABY },
         { "MM_SONG_ZORA", RI_SONG_NOVA }, { "MM_SONG_EMPTINESS", RI_SONG_ELEGY }, { "MM_SONG_ORDER", RI_SONG_OATH },
         { "MM_MOON_TEAR", RI_MOONS_TEAR }, { "MM_DEED_LAND", RI_DEED_LAND }, { "MM_DEED_SWAMP", RI_DEED_SWAMP },
         { "MM_DEED_MOUNTAIN", RI_DEED_MOUNTAIN }, { "MM_DEED_OCEAN", RI_DEED_OCEAN }, { "MM_ROOM_KEY", RI_ROOM_KEY },
@@ -227,7 +230,9 @@ const std::unordered_map<std::string, RandoItemId>& MmItemToRI() {
         // is refillable in-game. Without this they fall through to the native-action path, which has no
         // symbol for them and delivers nothing.
         { "MM_BOTTLE_FAIRY", RI_BOTTLE_EMPTY }, { "MM_BOTTLE_BIG_POE", RI_BOTTLE_EMPTY },
-        { "MM_BOTTLE_POTION_BLUE", RI_BOTTLE_EMPTY },
+        { "MM_BOTTLE_POTION_BLUE", RI_BOTTLE_EMPTY }, { "MM_BOTTLE_POE", RI_BOTTLE_EMPTY },
+        { "MM_BOTTLE_POTION_GREEN", RI_BOTTLE_EMPTY }, { "MM_BOTTLE_BLUE_FIRE", RI_BOTTLE_EMPTY },
+        { "MM_BOTTLE_RUTO_LETTER", RI_BOTTLE_EMPTY },
         // Clocks: draw the native clock-tower face (DrawClock) instead of falling through to
         // the RI_JUNK category stand-in (which model-cycles). Grants never reach the item map
         // (the clock branch in the grant adapter returns first) — this is draw/text only.
@@ -371,6 +376,58 @@ RandoItemType Ootmm2s2hCsmcEffectiveType(RandoItemType nativeType) {
     return RITYPE_MAJOR;
 }
 
+// Public: og csmc_chest.c csmcEnabledActor — whether chest csmc is active (og chests have NO gold pre-agony phase).
+bool Ootmm2s2hChestCsmcActive(int16_t sceneId) {
+    if (!HasPcSeed()) {
+        return false;
+    }
+    const ootmm::Runtime* runtime = ActiveRuntime();
+    const ootmm::Seed* seed = runtime != nullptr ? runtime->ActiveSeed() : nullptr;
+    if (seed == nullptr) {
+        return false;
+    }
+    if (sceneId == 0x3F) { // SCENE_LAST_GORON — og csmcEnabledActor MM gate (rolling chest trial)
+        return false;
+    }
+    const std::string csmc = seed->GetStringSetting("csmc", "always");
+    if (csmc == "never") {
+        return false;
+    }
+    if (csmc == "agony" && !runtime->HasObtainedAgony()) {
+        return false;
+    }
+    return true;
+}
+
+// Gold pre-agony phase: project rule (deliberately beyond og csmc_chest.c) — chests too read MAJOR gold until the stone reveals.
+bool Ootmm2s2hChestGoldPhase(int16_t sceneId) {
+    if (!HasPcSeed() || sceneId == 0x3F) { // SCENE_LAST_GORON
+        return false;
+    }
+    const ootmm::Runtime* runtime = ActiveRuntime();
+    const ootmm::Seed* seed = runtime != nullptr ? runtime->ActiveSeed() : nullptr;
+    return seed != nullptr && seed->GetStringSetting("csmc", "always") == "agony" && !runtime->HasObtainedAgony();
+}
+
+// Public: og csmcChestId category for the OoTMM placement behind a native rc; nullopt when not OoTMM-owned.
+std::optional<ootmm::CamcCategory> Ootmm2s2hChestCamc(RandoCheckId rc) {
+    if (!HasPcSeed()) {
+        return std::nullopt;
+    }
+    const ootmm::Runtime* runtime = ActiveRuntime();
+    const ootmm::Seed* seed = runtime != nullptr ? runtime->ActiveSeed() : nullptr;
+    const std::string* checkId = CheckIdForRc(rc);
+    if (seed == nullptr || checkId == nullptr) {
+        return std::nullopt;
+    }
+    const ootmm::ItemPlacement* placement = seed->FindPlacement(ootmm::Game::Mm, *checkId);
+    if (placement == nullptr) {
+        return std::nullopt;
+    }
+    const std::string& visualId = OotmmVisualItemId(*placement, *seed);
+    return ootmm::CamcCategoryForItem(visualId, placement->item.game, *seed);
+}
+
 // Public: og csmc NORMAL rule. Once contents are revealed (csmc=always, or agony stone
 // obtained), a junk-category (og CSMC_NORMAL) check renders as the fully VANILLA container —
 // og never paints junk checks with a highlight texture. Pre-agony this returns false so the
@@ -437,6 +494,11 @@ bool OotmmDrawForeignRcModel(RandoCheckId rc, PlayState* play) {
         return false; // native RandoItemId art is already exact
     }
     return Ootmm2s2hDrawForeignModelById(play, visualId.c_str()) != 0;
+}
+
+// Public wrapper: exact native art for an OoTMM item id (strips SHARED_/OOT_ to the MM twin); shared by decoy/prompt and ground draw.
+std::optional<RandoItemId> OotmmExactDrawRI(const std::string& itemId) {
+    return ExactDrawResolution(itemId);
 }
 
 RandoItemId OotmmDrawItemForCheck(const std::string& checkId) {
@@ -556,74 +618,15 @@ const std::map<std::string, int>& OotmmOwlKeyToWarpId() {
 // (`clocks`/`progressiveClocks`), `clockSpeed`, physical open-dungeons, MM key-rings and
 // `openMoon` are deferred — they need item-id mapping / scene-state work / play-tested
 // tuning, and half-implementing them could soft-lock. They are logged, not faked.
-// Whether the seed's CUSTOM moon condition (specialConds.MOON) is satisfied, counting the
-// enabled item families from the runtime's granted-item ledger — the only place that knows
-// items collected in EITHER game. Families whose items the port cannot count yet fail OPEN
-// (never a softlock) with a loud log. Returns true when no custom condition exists.
+// Custom moon condition (specialConds.MOON) via the core evaluator over the cross-game granted ledger; true when absent.
 bool Ootmm2s2hMoonConditionSatisfied() {
     const ootmm::Runtime* runtime = ActiveRuntime();
     const ootmm::Seed* seed = runtime != nullptr ? runtime->ActiveSeed() : nullptr;
     if (seed == nullptr) {
         return true;
     }
-    const auto condIt = seed->specialConds.find("MOON");
-    if (condIt == seed->specialConds.end() || condIt->second.count <= 0) {
-        return true;
-    }
-    const ootmm::Seed::SpecialCond& cond = condIt->second;
-    const auto field = [&](const char* name) {
-        const auto f = cond.fields.find(name);
-        return f != cond.fields.end() && f->second;
-    };
-    const auto countAll = [&](std::initializer_list<const char*> ids) {
-        std::size_t n = 0;
-        for (const char* id : ids) {
-            n += runtime->CountGrantedItemId(id);
-        }
-        return n;
-    };
-    std::size_t owned = 0;
-    if (field("stones")) {
-        owned += countAll({ "OOT_STONE_EMERALD", "OOT_STONE_RUBY", "OOT_STONE_SAPPHIRE" });
-    }
-    if (field("medallions")) {
-        owned += countAll({ "OOT_MEDALLION_FOREST", "OOT_MEDALLION_FIRE", "OOT_MEDALLION_WATER",
-                            "OOT_MEDALLION_SPIRIT", "OOT_MEDALLION_SHADOW", "OOT_MEDALLION_LIGHT" });
-    }
-    if (field("remains")) {
-        owned += countAll({ "MM_REMAINS_ODOLWA", "MM_REMAINS_GOHT", "MM_REMAINS_GYORG", "MM_REMAINS_TWINMOLD" });
-    }
-    if (field("skullsGold")) {
-        owned += runtime->CountGrantedItemId("OOT_GS_TOKEN");
-    }
-    if (field("skullsSwamp")) {
-        owned += runtime->CountGrantedItemId("MM_GS_TOKEN_SWAMP");
-    }
-    if (field("skullsOcean")) {
-        owned += runtime->CountGrantedItemId("MM_GS_TOKEN_OCEAN");
-    }
-    if (field("fairiesWF")) {
-        owned += runtime->CountGrantedItemId("MM_STRAY_FAIRY_WF");
-    }
-    if (field("fairiesSH")) {
-        owned += runtime->CountGrantedItemId("MM_STRAY_FAIRY_SH");
-    }
-    if (field("fairiesGB")) {
-        owned += runtime->CountGrantedItemId("MM_STRAY_FAIRY_GB");
-    }
-    if (field("fairiesST")) {
-        owned += runtime->CountGrantedItemId("MM_STRAY_FAIRY_ST");
-    }
-    if (field("fairyTown")) {
-        owned += runtime->CountGrantedItemId("MM_STRAY_FAIRY_TOWN");
-    }
-    if (field("masksRegular") || field("masksTransform") || field("masksOot") || field("triforce") ||
-        field("coinsRed") || field("coinsGreen") || field("coinsBlue") || field("coinsYellow")) {
-        SPDLOG_ERROR("[OoTMM] MOON condition counts a family the port cannot evaluate yet "
-                     "(masks/triforce/coins) — treating that family as satisfied (fail-open)");
-        return true;
-    }
-    return owned >= static_cast<std::size_t>(cond.count);
+    // og Config_SpecialCond evaluator: counts every family from the durable cross-game ledger.
+    return ootmm::SpecialCondSatisfied(*runtime, *seed, "MOON");
 }
 
 // Re-apply the moon gate from the current ledger. Called after every grant so earning the
@@ -662,14 +665,74 @@ void ApplyOotmmWorldSettings() {
     // place that knows items collected in EITHER game — and drives the native remains gate:
     // satisfied -> 0 (open), unsatisfied -> 255 (locked). Re-evaluated on every load and on
     // every grant (Ootmm2s2hEvaluateMoonCondition below).
-    const std::string moon = seed->GetStringSetting("moon", "vanilla");
+    // og's setting is the BOOLEAN `openMoon` (data.ts:1261), not a "moon" string.
+    const bool openMoon = seed->GetBoolSetting("openMoon", false);
     const auto moonCond = seed->specialConds.find("MOON");
     if (moonCond != seed->specialConds.end() && moonCond->second.count > 0) {
         RANDO_SAVE_OPTIONS[RO_ACCESS_MOON_REMAINS_COUNT] = Ootmm2s2hMoonConditionSatisfied() ? 0u : 255u;
     } else {
-        RANDO_SAVE_OPTIONS[RO_ACCESS_MOON_REMAINS_COUNT] = (moon == "vanilla") ? 4u : 0u;
+        RANDO_SAVE_OPTIONS[RO_ACCESS_MOON_REMAINS_COUNT] = openMoon ? 0u : 4u;
     }
     RANDO_SAVE_OPTIONS[RO_ACCESS_MOON_MASKS_COUNT] = 0u;
+
+    // --- og ROM-patch settings with existing native 2s2h levers, driven from the seed ---
+    // freeScarecrowMm: Pierre appears on ocarina pull, no song (OoT twin already via RSK_SKIP_SCARECROWS_SONG).
+    CVarSetInteger("gEnhancements.Playback.SkipScarecrowSong",
+                   seed->GetBoolSetting("freeScarecrowMm", false) ? 1 : 0);
+    // fastMasks (og MM_FAST_MASKS): skip the transformation cutscene.
+    CVarSetInteger("gEnhancements.Masks.FastTransformation", seed->GetBoolSetting("fastMasks", false) ? 1 : 0);
+    // lenientSpikes (og MM_LENIENT_SPIKES, og-default TRUE): FastSpikes is the closest native lever.
+    CVarSetInteger("gEnhancements.Masks.GoronRollingFastSpikes", seed->GetBoolSetting("lenientSpikes", true) ? 1 : 0);
+    // Reachability patches fed into logic (MM_HOOKSHOT_ANYWHERE / MM_CLIMB_MOST_SURFACES).
+    CVarSetInteger("gCheats.HookshotAnywhere",
+                   seed->GetStringSetting("hookshotAnywhereMm", "off") != "off" ? 1 : 0);
+    CVarSetInteger("gCheats.ClimbAnywhere",
+                   seed->GetStringSetting("climbMostSurfacesMm", "off") != "off" ? 1 : 0);
+    // damageMultiplierMm -> the shift 2s2h's VB_MULTIPLY_INFLICTED_DMG applies (damage <<= n).
+    {
+        const std::string dmg = seed->GetStringSetting("damageMultiplierMm", "normal");
+        const int shift = dmg == "double" ? 1 : dmg == "quadruple" ? 2 : dmg == "octuple" ? 3 : dmg == "ohko" ? 8 : 0;
+        CVarSetInteger("gEnhancements.DifficultyOptions.DamageMultiplier", shift);
+    }
+
+    // --- openDungeonsMm (og MM_OPEN_WF/SH/GB/ST) -------------------------------------------
+    // Native lever is GLOBAL, so a partial set opens all four (more permissive than og, logged); ST Elegy blocks in Ootmm2s2hOpenDungeons.cpp.
+    {
+        const int openCount = seed->WorldFlagCount("openDungeonsMm", 4);
+        if (openCount > 0) {
+            RANDO_SAVE_OPTIONS[RO_ACCESS_DUNGEONS] = RO_ACCESS_DUNGEONS_OPEN;
+            if (openCount < 4) {
+                SPDLOG_WARN("[OoTMM] openDungeonsMm names {}/4 temples; the native lever is global, "
+                            "so all four entries are opened (more permissive than og, never blocking)",
+                            openCount);
+            }
+        }
+    }
+
+    // --- "removed" key modes (og OOT/MM_NO_SMALL_KEY / NO_BOSS_KEY) -----------------------
+    // og deletes keys from the pool AND unlocks doors: grant full key sets / boss keys at load (idempotent).
+    if (seed->GetStringSetting("smallKeyShuffleMm", "ownDungeon") == "removed") {
+        static constexpr struct {
+            int idx;
+            s8 max;
+        } kMaxKeysMm[] = {
+            { DUNGEON_SCENE_INDEX_WOODFALL_TEMPLE, 1 },
+            { DUNGEON_SCENE_INDEX_SNOWHEAD_TEMPLE, 3 },
+            { DUNGEON_SCENE_INDEX_GREAT_BAY_TEMPLE, 1 },
+            { DUNGEON_SCENE_INDEX_STONE_TOWER_TEMPLE, 4 },
+        };
+        for (const auto& dungeon : kMaxKeysMm) {
+            if (DUNGEON_KEY_COUNT(dungeon.idx) < dungeon.max) {
+                DUNGEON_KEY_COUNT(dungeon.idx) = dungeon.max;
+            }
+        }
+    }
+    if (seed->GetStringSetting("bossKeyShuffleMm", "ownDungeon") == "removed") {
+        SET_DUNGEON_ITEM(DUNGEON_BOSS_KEY, DUNGEON_SCENE_INDEX_WOODFALL_TEMPLE);
+        SET_DUNGEON_ITEM(DUNGEON_BOSS_KEY, DUNGEON_SCENE_INDEX_SNOWHEAD_TEMPLE);
+        SET_DUNGEON_ITEM(DUNGEON_BOSS_KEY, DUNGEON_SCENE_INDEX_GREAT_BAY_TEMPLE);
+        SET_DUNGEON_ITEM(DUNGEON_BOSS_KEY, DUNGEON_SCENE_INDEX_STONE_TOWER_TEMPLE);
+    }
 
     // --- Native soul system: hard off -----------------------------------------
     // OoTMM owns souls via the spawn veto (Ootmm2s2hSouls, gOwnedSouls ledger). The native
@@ -768,8 +831,8 @@ void ApplyOotmmWorldSettings() {
         RANDO_SAVE_OPTIONS[RO_SHUFFLE_TREE_DROPS] = RO_GENERIC_ON;
     }
 
-    SPDLOG_INFO("[OoTMM] Applied MM world settings (moon={}, strayFairyReq={}, owls={}, moonCrash={}).",
-                moon, RANDO_SAVE_OPTIONS[RO_STRAY_FAIRIES_REQUIRED], owlsActivated, moonCrash);
+    SPDLOG_INFO("[OoTMM] Applied MM world settings (openMoon={}, strayFairyReq={}, owls={}, moonCrash={}).",
+                openMoon, RANDO_SAVE_OPTIONS[RO_STRAY_FAIRIES_REQUIRED], owlsActivated, moonCrash);
 }
 
 } // namespace ootmm::twos2h

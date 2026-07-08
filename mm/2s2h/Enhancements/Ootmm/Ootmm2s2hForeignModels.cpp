@@ -174,24 +174,25 @@ static int32_t OotmmDrawTrapIce(PlayState* play) {
     return 1;
 }
 
-// Fire/shock: enemy-death flame billboard (flame texture in segment 0x08, like En_Vm's beamos draw),
-// og colors — fire red/yellow, shock white/electric-teal.
-static int32_t OotmmDrawTrapFlame(PlayState* play, uint8_t pr, uint8_t pg, uint8_t pb, uint8_t er, uint8_t eg,
-                                  uint8_t eb) {
-    static const void* kFlameTextures[] = {
-        gEffEnemyDeathFlame1Tex, gEffEnemyDeathFlame2Tex, gEffEnemyDeathFlame3Tex, gEffEnemyDeathFlame4Tex,
-        gEffEnemyDeathFlame5Tex, gEffEnemyDeathFlame6Tex, gEffEnemyDeathFlame7Tex, gEffEnemyDeathFlame8Tex,
-    };
-    const int32_t frames = (int32_t)play->state.frames;
+// Fire/shock: mirror OoT's OotmmDrawTintedFlame — the GI blue-fire flame DL grayscale-tinted; effect-scale DLs render corrupt in the get-item matrix.
+static int32_t OotmmDrawTrapFlame(PlayState* play, uint8_t r, uint8_t g, uint8_t b) {
+    Gfx* flame = ResourceMgr_LoadGfxByName("__OTR__objects/ot_obj_gi_fire/gGiBlueFireFlameDL");
+    if (flame == nullptr) {
+        return 0; // asset not mounted (stale mods archive): fall back to the caller's stand-in
+    }
     OPEN_DISPS(play->state.gfxCtx);
     Gfx_SetupDL25_Xlu(play->state.gfxCtx);
-    gSPSegment(POLY_XLU_DISP++, 0x08, (uintptr_t)kFlameTextures[frames & 7]);
+    gSPSegment(POLY_XLU_DISP++, 0x08,
+               (uintptr_t)Gfx_TwoTexScrollEx(play->state.gfxCtx, G_TX_RENDERTILE, 0, 0, 16, 32, 1,
+                                             (int32_t)play->state.frames, -8 * (int32_t)play->state.frames, 16, 32, 0,
+                                             0, 1, -8));
     Matrix_Push();
     Matrix_ReplaceRotation(&play->billboardMtxF);
     MATRIX_FINALIZE_AND_LOAD(POLY_XLU_DISP++, play->state.gfxCtx);
-    gDPSetPrimColor(POLY_XLU_DISP++, 0, 0, pr, pg, pb, 200);
-    gDPSetEnvColor(POLY_XLU_DISP++, er, eg, eb, 0);
-    gSPDisplayList(POLY_XLU_DISP++, (Gfx*)gEffEnemyDeathFlameDL);
+    gDPSetGrayscaleColor(POLY_XLU_DISP++, r, g, b, 255);
+    gSPGrayscale(POLY_XLU_DISP++, true);
+    gSPDisplayList(POLY_XLU_DISP++, flame);
+    gSPGrayscale(POLY_XLU_DISP++, false);
     Matrix_Pop();
     CLOSE_DISPS(play->state.gfxCtx);
     return 1;
@@ -357,10 +358,10 @@ static int32_t OotmmDrawTrapById(PlayState* play, const char* itemId) {
         return OotmmDrawTrapIce(play);
     }
     if (strstr(itemId, "_TRAP_FIRE") != nullptr) {
-        return OotmmDrawTrapFlame(play, 255, 255, 150, 255, 50, 0);
+        return OotmmDrawTrapFlame(play, 255, 100, 0);
     }
     if (strstr(itemId, "_TRAP_SHOCK") != nullptr) {
-        return OotmmDrawTrapFlame(play, 255, 255, 255, 0, 255, 155);
+        return OotmmDrawTrapFlame(play, 0, 255, 155);
     }
     if (strstr(itemId, "_TRAP_DRAIN") != nullptr) {
         return OotmmDrawTrapDrain(play);

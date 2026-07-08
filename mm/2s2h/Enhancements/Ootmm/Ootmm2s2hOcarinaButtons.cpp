@@ -56,6 +56,10 @@ void RebuildOwned() {
         if (!IsMmButtonItem(p.item.id)) continue;
         if (rt->IsCheckCompleted(p.check.game, p.check.id)) Ootmm_GrantOcarinaButtonMm(p.item.id.c_str());
     }
+    // Durable obtained set: starting items / regrants / multiworld deliveries are absent from local placements.
+    for (const std::string& id : rt->ObtainedItemIds()) {
+        if (IsMmButtonItem(id)) Ootmm_GrantOcarinaButtonMm(id.c_str());
+    }
 }
 
 } // namespace

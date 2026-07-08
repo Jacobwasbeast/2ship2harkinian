@@ -48,6 +48,7 @@
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/Enhancements/FrameInterpolation/FrameInterpolation.h"
 #include "2s2h/Enhancements/Ootmm/Ootmm2s2hAdultLink.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hUpgrades.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 
 typedef struct {
@@ -1661,7 +1662,8 @@ bool Player_IsBurningStickInRange(PlayState* play, Vec3f* pos, f32 xzRange, f32 
 }
 
 u8 Player_GetStrength(void) {
-    return sPlayerStrengths[GET_PLAYER_FORM];
+    // OoTMM strengthMm (og Player_GetStrengthCustom): human-form strength follows the upgrade tier; identity on non-OoTMM saves.
+    return Ootmm_HumanStrengthMm(sPlayerStrengths[GET_PLAYER_FORM]);
 }
 
 PlayerMask Player_GetMask(PlayState* play) {

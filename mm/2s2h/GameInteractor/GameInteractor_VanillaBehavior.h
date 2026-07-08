@@ -1149,6 +1149,12 @@ typedef enum {
     // - `*Actor` (the EnHitTag)
     VB_HIT_TAG_KILL_ON_SWITCH_FLAG,
 
+    // Return false to suppress En_Invisible_Ruppe's vanilla rupee drop so the OoTMM check's item is granted instead. args: *Actor (the EnInvisibleRuppe).
+    VB_INVISIBLE_RUPPE_DROP_COLLECTIBLE,
+
+    // Return false to keep a shuffled, uncollected invisible rupee alive despite a set switch flag (og EnInvisibleRupee_InitWrapper). args: *Actor (the EnInvisibleRuppe).
+    VB_INVISIBLE_RUPPE_KILL_ON_SWITCH_FLAG,
+
     // OoTMM collectible-shuffle drop gates (grouped; each fires where the vanilla actor
     // would spawn its collectible drop).
     // #### `result`

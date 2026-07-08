@@ -6,6 +6,9 @@
 #include "2s2h/ShipInit.hpp"
 #include "assets/2s2h_assets.h"
 
+#include <cstdio>
+#include <optional>
+
 extern "C" {
 #include "variables.h"
 #include "src/overlays/actors/ovl_En_Box/z_en_box.h"
@@ -20,6 +23,7 @@ Gfx* EnBox_SetRenderMode3(GraphicsContext* gfxCtx);
 void EnBox_Draw(Actor* actor, PlayState* play);
 void Player_DrawStrayFairyParticles(PlayState* play, Vec3f* arg1);
 Gfx* ResourceMgr_LoadGfxByName(const char* path);
+uint8_t ResourceMgr_FileExists(const char* filePath);
 }
 
 static Gfx gBoxChestBaseCopyDL[42];
@@ -50,9 +54,74 @@ void func_80837C78_override(PlayState* play, Player* player) {
     player->stateFlags1 |= (PLAYER_STATE1_400 | PLAYER_STATE1_20000000);
 }
 
+// og csmc_chest.c per-category chest DLs baked into the mods archive; nullptr if the archive predates the bake.
+static Gfx* OotmmChestBakedDl(ootmm::CamcCategory cat, bool base) {
+    const char* name = nullptr;
+    switch (cat) {
+        case ootmm::CamcCategory::Major:      name = "Major";  break;
+        case ootmm::CamcCategory::Key:        name = "Key";    break;
+        case ootmm::CamcCategory::Spider:     name = "Spider"; break;
+        case ootmm::CamcCategory::Fairy:      name = "Fairy";  break;
+        case ootmm::CamcCategory::Heart:      name = "Heart";  break;
+        case ootmm::CamcCategory::Soul:       name = "Soul";   break;
+        case ootmm::CamcCategory::MapCompass: name = "Map";    break;
+        default:                              return nullptr;
+    }
+    char path[128];
+    std::snprintf(path, sizeof(path), "__OTR__objects/ootmm_csmc/gCsmcChest%s%sDL", name, base ? "Body" : "Lid");
+    if (!ResourceMgr_FileExists(path)) {
+        return nullptr;
+    }
+    return ResourceMgr_LoadGfxByName(path);
+}
+
+// og csmc_chest.c: category texture set (og chests have NO gold pre-agony phase); returns true if it drew the limb, false -> native rando art.
+static bool OotmmChestPostLimbDraw(PlayState* play, s32 limbIndex, Actor* actor, Gfx** gfx) {
+    if (!ootmm::twos2h::HasPcSeed()) {
+        return false;
+    }
+    const std::optional<ootmm::CamcCategory> raw = ootmm::twos2h::Ootmm2s2hChestCamc((RandoCheckId)ENBOX_RC);
+    if (!raw.has_value()) {
+        return false; // not an OoTMM-owned chest
+    }
+    if (limbIndex != OBJECT_BOX_CHEST_LIMB_01 && limbIndex != OBJECT_BOX_CHEST_LIMB_03) {
+        return true;
+    }
+    const bool base = limbIndex == OBJECT_BOX_CHEST_LIMB_01;
+    // Reveal -> real category; gold phase (pre-agony) -> MAJOR for every chest; otherwise Normal.
+    const ootmm::CamcCategory camc = ootmm::twos2h::Ootmm2s2hChestCsmcActive(gPlayState->sceneId) ? *raw
+                                     : ootmm::twos2h::Ootmm2s2hChestGoldPhase(gPlayState->sceneId)
+                                         ? ootmm::CamcCategory::Major
+                                         : ootmm::CamcCategory::Normal;
+    if (camc == ootmm::CamcCategory::BossKey) {
+        gSPSegment((*gfx)++, 0x09, (uintptr_t)gBoxChestCornerOrnateTex);
+        gSPSegment((*gfx)++, 0x0A, (uintptr_t)gBoxChestLockOrnateTex);
+        MATRIX_FINALIZE_AND_LOAD((*gfx)++, play->state.gfxCtx);
+        gSPDisplayList((*gfx)++, (Gfx*)(base ? gBoxChestBaseOrnateCopyDL : gBoxChestLidOrnateCopyDL));
+        return true;
+    }
+    if (camc != ootmm::CamcCategory::Normal) {
+        if (Gfx* baked = OotmmChestBakedDl(camc, base)) {
+            MATRIX_FINALIZE_AND_LOAD((*gfx)++, play->state.gfxCtx);
+            gSPDisplayList((*gfx)++, baked);
+            return true;
+        }
+        return false; // mods archive predates the chest bake -> native rando art
+    }
+    // og NORMAL: plain wooden textures on every variant (og homogenizes gilded/ornate via the same segment slots).
+    gSPSegment((*gfx)++, 0x09, (uintptr_t)gBoxChestCornerTex);
+    gSPSegment((*gfx)++, 0x0A, (uintptr_t)gBoxChestLockTex);
+    MATRIX_FINALIZE_AND_LOAD((*gfx)++, play->state.gfxCtx);
+    gSPDisplayList((*gfx)++, (Gfx*)(base ? gBoxChestBaseCopyDL : gBoxChestLidCopyDL));
+    return true;
+}
+
 void EnBox_RandoPostLimbDraw(PlayState* play, s32 limbIndex, Gfx** dList, Vec3s* rot, Actor* actor, Gfx** gfx) {
     s32 pad;
     EnBox* enBox = (EnBox*)actor;
+    if (OotmmChestPostLimbDraw(play, limbIndex, actor, gfx)) {
+        return;
+    }
     RandoItemId randoItemId = Rando::ConvertItem(RANDO_SAVE_CHECKS[ENBOX_RC].randoItemId, (RandoCheckId)ENBOX_RC);
     RandoItemType randoItemType =
         ootmm::twos2h::Ootmm2s2hCsmcEffectiveType(Rando::StaticData::Items[randoItemId].randoItemType);
@@ -193,8 +262,32 @@ void Rando::ActorBehavior::InitEnBoxBehavior() {
         ENBOX_RC = randoCheckId;
         actor->params = ((actor->params & ~(0x7F << 5)) | ((GI_RECOVERY_HEART & 0x7F) << 5));
 
-        if (CVarGetInteger("gRando.CSMC", 0)) {
+        // Under OoTMM the seed's csmc setting decides regardless of the native CSMC CVar.
+        if (CVarGetInteger("gRando.CSMC", 0) || ootmm::twos2h::HasPcSeed()) {
             actor->draw = EnBox_RandoDraw;
+        }
+    });
+
+    // og csmcChestInit (MM): size telegraphs contents (big major/boss-key, small otherwise; gold phase all big); must run AFTER vanilla init to override its type-based scale.
+    COND_ID_HOOK(OnActorInit, ACTOR_EN_BOX, IS_RANDO, [](Actor* actor) {
+        if (ENBOX_RC == RC_UNKNOWN || !ootmm::twos2h::HasPcSeed()) {
+            return;
+        }
+        const bool active = ootmm::twos2h::Ootmm2s2hChestCsmcActive(gPlayState->sceneId);
+        const bool gold = ootmm::twos2h::Ootmm2s2hChestGoldPhase(gPlayState->sceneId);
+        if (!active && !gold) {
+            return; // csmc=never / Moon Goron Trial: vanilla type-based size
+        }
+        const std::optional<ootmm::CamcCategory> camc = ootmm::twos2h::Ootmm2s2hChestCamc((RandoCheckId)ENBOX_RC);
+        if (!camc.has_value()) {
+            return;
+        }
+        if (gold || *camc == ootmm::CamcCategory::Major || *camc == ootmm::CamcCategory::BossKey) {
+            Actor_SetScale(actor, 0.01f);
+            Actor_SetFocus(actor, 40.0f);
+        } else {
+            Actor_SetScale(actor, 0.0075f);
+            Actor_SetFocus(actor, 20.0f);
         }
     });
 }
@@ -209,7 +302,7 @@ static RegisterShipInitFunc initFunc(
 
         while (actor != NULL) {
             if (actor->id == ACTOR_EN_BOX) {
-                if (CVarGetInteger("gRando.CSMC", 0) && IS_RANDO) {
+                if ((CVarGetInteger("gRando.CSMC", 0) || ootmm::twos2h::HasPcSeed()) && IS_RANDO) {
                     actor->draw = EnBox_RandoDraw;
                 } else if (actor->draw == EnBox_RandoDraw) {
                     actor->draw = EnBox_Draw;

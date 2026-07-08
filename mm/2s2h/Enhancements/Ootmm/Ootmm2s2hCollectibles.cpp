@@ -32,6 +32,7 @@
 #include "2s2h/Rando/StaticData/StaticData.h"
 #include "2s2h/ShipInit.hpp"
 #include <libultraship/bridge/consolevariablebridge.h>
+#include "assets/2s2h_assets.h" // gSmallJunkCrateDL / gLargeJunkCrateDL (crate CSMC fallback DLs)
 
 #include "ootmm/Camc.hpp" // hidden-check glitter color palette
 #include "ootmm/Runtime.hpp"
@@ -113,11 +114,11 @@ namespace {
 // Draw the dropped collectible as its real (representative) item model. CUSTOM_ITEM_PARAM carries
 // the RandoItemId chosen at spawn; mirrors the native rando collectible draw override.
 void OotmmCollectibleDraw(Actor* actor, PlayState* play) {
-    // Calibrate the CustomItem 0.015 idle scale to og's absolute 0.35 world-item size while
-    // preserving the engine's reveal-state ratios (0.010 overhead / 0.007 get-item cutscene) —
-    // a flat 0.35 normalization made prompt-presented models as big as ground drops.
-    const float s = 0.35f / 0.015f;
-    Matrix_Scale(s, s, s, MTXMODE_APPLY);
+    // og Item_Decoy draws at ABSOLUTE 0.35; normalize by the live actor scale so presentation state can't resize it.
+    if (actor->scale.x > 0.0001f) {
+        const float s = 0.35f / actor->scale.x;
+        Matrix_Scale(s, s, s, MTXMODE_APPLY);
+    }
     // What-you-see-is-what-you-get: cross-game (OoT) items draw their REAL OoT model,
     // cross-loaded from mods/ootmm_oot_models.o2r; MM items draw their exact native RI.
     if (ObjectExtension::GetInstance().Has<OotmmMmCollectibleId>(actor)) {
@@ -283,6 +284,134 @@ void GrassUnitAlias(Xflag& x) {
     }
 }
 
+// Ported from OoTMM MM En_Snowwd.c EnSnowwd_Alias (snowwood / roll-breakable snow trees).
+void SnowwdAlias(Xflag& x) {
+    switch (x.sceneId) {
+        case 0x1C: // PATH_TO_MOUNTAIN_VILLAGE
+            if (x.setupId == 1) { x.setupId = 0; x.id -= 5; }
+            break;
+        case 0x5B: // PATH_TO_SNOWHEAD
+            if (x.setupId == 1) {
+                x.setupId = 0;
+                switch (x.id) {
+                    case 0: x.id = 24; break;
+                    case 1: x.id = 23; break;
+                    case 2: x.id = 22; break;
+                    case 3: x.id = 25; break;
+                }
+            }
+            break;
+    }
+}
+
+// Ported from OoTMM MM Obj_Yasi.c ObjYasi_Alias (palm trees).
+void YasiAlias(Xflag& x) {
+    switch (x.sceneId) {
+        case 0x38: // ZORA_CAPE
+            if (x.setupId == 1) { x.setupId = 0; x.id -= 1; }
+            break;
+        case 0x37: // GREAT_BAY_COAST
+            if (x.setupId == 1) {
+                x.setupId = 0;
+                switch (x.id) {
+                    case 31: x.id = 10; break;
+                    case 32: x.id = 13; break;
+                    case 33: x.id = 11; break;
+                    case 34: x.id = 12; break;
+                }
+            }
+            break;
+    }
+}
+
+// Ported from OoTMM MM Obj_Tree.c ObjTree_Alias (generic forked/round trees).
+void ObjTreeAlias(Xflag& x) {
+    switch (x.sceneId) {
+        case 0x6B: // GORON_RACETRACK
+            x.setupId = 0;
+            break;
+        case 0x6E: // NORTH_CLOCK_TOWN
+            if (x.setupId == 1) {
+                x.setupId = 0;
+                switch (x.id) {
+                    case 11: x.id = 7; break;
+                    case 12: x.id = 21; break;
+                }
+            }
+            break;
+    }
+}
+
+// og Obj_Snowball.c ObjSnowball_Alias (large snowballs); sceneId unchanged (unlike the small-snowball alias).
+void SnowballAlias(Xflag& x) {
+    if (x.sceneId == 0x1C) { // PATH_TO_MOUNTAIN_VILLAGE
+        switch (x.id) {
+            case 28: case 23: x.id = 26; break;
+            case 24: case 19: x.id = 42; break;
+            case 27: case 29: x.id = 30; break;
+            case 46: case 22: x.id = 31; break;
+            case 48: case 20: x.id = 43; break;
+            case 45: case 47: x.id = 41; break;
+            case 25: case 21: x.id = 44; break;
+        }
+    } else if (x.sceneId == 0x50) { // MOUNTAIN_VILLAGE_WINTER
+        switch (x.id) {
+            case 12: case 13: x.id = 17; break;
+            case 45: case 16: x.id = 14; break;
+            case 48: x.id = 46; break;
+            case 15: case 51: x.id = 52; break;
+            case 47: case 44: x.id = 18; break;
+        }
+    } else if (x.sceneId == 0x5D) { // TWIN_ISLANDS_WINTER
+        switch (x.id) {
+            case 14: x.id = 59; break;
+            case 16: case 46: x.id = 58; break;
+            case 20: case 48: x.id = 57; break;
+            case 13: case 51: x.id = 55; break;
+            case 17: case 42: x.id = 22; break;
+            case 41: case 29: x.id = 60; break;
+            case 53: case 43: x.id = 19; break;
+            case 50: x.id = 5; break;
+            case 40: case 47: x.id = 56; break;
+            case 44: case 52: x.id = 30; break;
+            case 21: case 28: x.id = 54; break;
+            case 45: case 49: x.id = 18; break;
+            case 15: x.id = 61; break;
+        }
+    }
+}
+
+// og Obj_Snowball2.c ObjSnowball2_Alias (small snowballs); MUTATES sceneId spring->winter — keep separate from SnowballAlias.
+void Snowball2Alias(Xflag& x) {
+    if (x.sceneId == 0x5A) { // MOUNTAIN_VILLAGE_SPRING -> WINTER
+        switch (x.id) {
+            case 45: x.sceneId = 0x50; x.id = 41; break;
+            case 47: case 48: case 49: case 50: x.sceneId = 0x50; x.id += 6; break;
+            default: break; // og UNREACHABLE for other spring ids; leave as-is (MISS -> vanilla).
+        }
+    }
+    if (x.sceneId == 0x5B && x.setupId == 1) { // PATH_TO_SNOWHEAD
+        switch (x.id) {
+            case 17: case 18: case 19: x.id -= 8; x.setupId = 0; break;
+        }
+    }
+    if (x.sceneId == 0x5C && x.setupId == 1) { // SNOWHEAD (region)
+        switch (x.id) {
+            case 11: x.id = 43; x.setupId = 0; break;
+            case 12: x.id = 44; x.setupId = 0; break;
+            case 13: x.id = 45; x.setupId = 0; break;
+            case 20: x.id = 42; x.setupId = 0; break;
+        }
+    }
+}
+
+// og Obj_Kibako2.c ObjKibako2_Alias: Goron Village spring -> winter; Obj_Kibako (small crate) has no MM alias.
+void CrateAlias(Xflag& x) {
+    if (x.sceneId == 0x48) { // GORON_VILLAGE_SPRING -> WINTER
+        x.sceneId = 0x4D;
+    }
+}
+
 // Mirror of OoTMM comboXflagInit's MM grotto disambiguation: the physical grotto rooms are shared
 // between many grotto instances, so OoTMM keys generic grottos by the grotto content byte and the
 // Great Bay Coast cow grotto by its own room id. 2S2H keeps the content byte in
@@ -302,8 +431,22 @@ void MmGrottoRemap(Xflag& x) {
 Xflag MakeXflag(Actor* actor) {
     Xflag x;
     x.sceneId = gPlayState->sceneId;
+    // og room.c updateSceneSetup: xflag setupId is honored only for this curated scene set, forced 0 everywhere else (incl. grottos).
+    static const struct { s16 sceneId; int extraCount; } kExtraSceneSetups[] = {
+        { SCENE_IKANA, 3 },            { SCENE_13HUBUKINOMITI, 1 }, { SCENE_16GORON_HOUSE, 1 },
+        { SCENE_33ZORACITY, 1 },       { SCENE_30GYOSON, 1 },       { SCENE_31MISAKI, 1 },
+        { SCENE_DEKU_KING, 1 },        { SCENE_21MITURINMAE, 2 },   { SCENE_14YUKIDAMANOMITI, 1 },
+        { SCENE_12HAKUGINMAE, 1 },     { SCENE_GORONRACE, 1 },      { SCENE_BACKTOWN, 1 },
+    };
     const int setup = gSaveContext.sceneLayer;
-    x.setupId = (setup > 3) ? 0 : setup;
+    int resolved = 0;
+    for (const auto& e : kExtraSceneSetups) {
+        if (gPlayState->sceneId == e.sceneId) {
+            resolved = (setup > e.extraCount) ? 0 : setup;
+            break;
+        }
+    }
+    x.setupId = resolved;
     x.roomId = actor->room;
     x.id = GetActorListIndex(actor);
     MmGrottoRemap(x);
@@ -362,7 +505,13 @@ EnItem00* SpawnOotmmCollectible(f32 px, f32 py, f32 pz, const std::string& check
         if (const ootmm::Seed* seed = rt->ActiveSeed()) {
             if (const ootmm::ItemPlacement* p = seed->FindPlacement(ootmm::Game::Mm, checkId)) {
                 const std::string& visualId = ootmm::twos2h::OotmmVisualItemId(*p, *seed);
-                if (p->item.game != ootmm::Game::Mm || visualId != p->item.id) {
+                // Fairy bottles must take the foreign path (ported OoT fairy-container model) even when MM-native; MM_FAIRY excluded.
+                const bool isFairyDrop = visualId.find("BOTTLE_FAIRY") != std::string::npos ||
+                                         visualId == "OOT_FAIRY" || visualId == "OOT_FAIRY_BIG" ||
+                                         visualId == "SHARED_FAIRY";
+                // Traps must ALWAYS take the foreign path so OotmmDrawTrapById renders the trap art.
+                const bool isTrap = visualId.find("_TRAP_") != std::string::npos;
+                if (p->item.game != ootmm::Game::Mm || visualId != p->item.id || isFairyDrop || isTrap) {
                     itemId = visualId;
                 }
             }
@@ -420,7 +569,7 @@ const std::string* ResolveButterflyCheck(Actor* actor) {
     return LookupCheck(x, 0);
 }
 
-enum Kind { K_GRASS, K_POT, K_CRATE, K_ROCK, K_SOIL };
+enum Kind { K_GRASS, K_POT, K_CRATE, K_ROCK, K_SOIL, K_TREE, K_SNOWBALL };
 
 bool Handle(Actor* actor, Kind kind) {
     if (actor == nullptr || gPlayState == nullptr || !ootmm::twos2h::HasPcSeed()) return false;
@@ -447,6 +596,19 @@ bool Handle(Actor* actor, Kind kind) {
     else if (kind == K_POT) PotAlias(x);
     else if (kind == K_ROCK) RockAlias(x);
     else if (kind == K_SOIL) SoilAlias(x);
+    else if (kind == K_TREE) {
+        // og has a per-tree-actor alias; En_Wood02 has none.
+        if (actor->id == ACTOR_EN_SNOWWD) SnowwdAlias(x);
+        else if (actor->id == ACTOR_OBJ_YASI) YasiAlias(x);
+        else if (actor->id == ACTOR_OBJ_TREE) ObjTreeAlias(x);
+    } else if (kind == K_SNOWBALL) {
+        // Large vs small snowball alias tables differ (small mutates sceneId); dispatch by actor id.
+        if (actor->id == ACTOR_OBJ_SNOWBALL) SnowballAlias(x);
+        else if (actor->id == ACTOR_OBJ_SNOWBALL2) Snowball2Alias(x);
+    } else if (kind == K_CRATE) {
+        // Only Obj_Kibako2 has an MM alias; gate on actor id so barrels/icicles routed through K_CRATE aren't remapped.
+        if (actor->id == ACTOR_OBJ_KIBAKO2) CrateAlias(x);
+    }
     const std::string* checkId = LookupCheck(x, 0);
     if (checkId == nullptr) {
         // Diagnostic parity with the OoT side: an unmatched collectible falls through to the
@@ -534,6 +696,40 @@ void OotmmTuboTrapCsmcDraw(Actor* actor, PlayState* play) {
     Rando::ActorBehavior::ObjTsuboRandoDrawForType(actor, play, OotmmGrassTypeForCheckId(id->checkId));
 }
 
+// og crate art baked by the launcher (ForeignModelMods.cpp); nullptr -> fall back to a vanilla crate DL.
+extern "C" void* Ootmm2s2hCsmcBakedDlForType(const char* family, int randoItemType);
+
+// og Obj_Kibako{,2} DrawWithTexture parity: baked per-category crate DL; vanilla junk crate when collected/revealed-junk.
+void OotmmSmallCrateCsmcDraw(Actor* actor, PlayState* play) {
+    const OotmmPotCsmcId* id = ObjectExtension::GetInstance().Get<OotmmPotCsmcId>(actor);
+    if (id == nullptr || IsCheckCompleted(id->checkId) ||
+        ootmm::twos2h::Ootmm2s2hCheckIdIsVanillaJunk(id->checkId)) {
+        Gfx_DrawDListOpa(play, (Gfx*)gSmallJunkCrateDL);
+        return;
+    }
+    const RandoItemType type = OotmmGrassTypeForCheckId(id->checkId);
+    if (void* baked = Ootmm2s2hCsmcBakedDlForType("SmallCrate", type)) {
+        Gfx_DrawDListOpa(play, (Gfx*)baked);
+        return;
+    }
+    Gfx_DrawDListOpa(play, (Gfx*)gSmallJunkCrateDL);
+}
+
+void OotmmLargeCrateCsmcDraw(Actor* actor, PlayState* play) {
+    const OotmmPotCsmcId* id = ObjectExtension::GetInstance().Get<OotmmPotCsmcId>(actor);
+    if (id == nullptr || IsCheckCompleted(id->checkId) ||
+        ootmm::twos2h::Ootmm2s2hCheckIdIsVanillaJunk(id->checkId)) {
+        Gfx_DrawDListOpa(play, (Gfx*)gLargeJunkCrateDL);
+        return;
+    }
+    const RandoItemType type = OotmmGrassTypeForCheckId(id->checkId);
+    if (void* baked = Ootmm2s2hCsmcBakedDlForType("Crate", type)) {
+        Gfx_DrawDListOpa(play, (Gfx*)baked);
+        return;
+    }
+    Gfx_DrawDListOpa(play, (Gfx*)gLargeJunkCrateDL);
+}
+
 // Fallback bush CSMC draw, installed by the VB_KUSA_BUSH_DRAW_BE_OVERRIDDEN handler below. That
 // VB fires from EnKusa_WaitObject — an UPDATE action choosing which draw function to install —
 // so the handler must never draw there (no open OPA buffer: the Laundry Pool entry crash).
@@ -570,6 +766,19 @@ void OotmmKusaBushFallbackDraw(Actor* actor, PlayState* play) {
     EnKusa_DrawBush(actor, play);
 }
 
+// Carry draw for a lifted OoTMM-owned bush: check id is tagged on the carried grassElem (OotmmGrassElemId) before lift.
+void OotmmGrassCarryFallbackDraw(Actor* actor, PlayState* play) {
+    const ObjGrassCarry* carry = (const ObjGrassCarry*)actor;
+    const OotmmGrassElemId* id = carry->grassElem != nullptr
+        ? ObjectExtension::GetInstance().Get<OotmmGrassElemId>(carry->grassElem) : nullptr;
+    if (id != nullptr && !IsCheckCompleted(id->checkId) &&
+        !ootmm::twos2h::Ootmm2s2hCheckIdIsVanillaJunk(id->checkId)) {
+        Rando::ActorBehavior::EnKusaBushRandoDrawForType(actor, play, OotmmGrassTypeForCheckId(id->checkId));
+        return;
+    }
+    EnKusa_DrawBush(actor, play);
+}
+
 bool HandleGrassElem(ObjGrassElement* elem, f32 px, f32 py, f32 pz) {
     if (elem == nullptr || !ootmm::twos2h::HasPcSeed()) return false;
     if (Rando::ActorBehavior::GetObjectRandoCheckId(elem) != RC_UNKNOWN) return false; // native owns
@@ -589,8 +798,8 @@ bool HandleGrassElem(ObjGrassElement* elem, f32 px, f32 py, f32 pz) {
 // (see the ObjGrass.cpp note). Runs from ShouldActorDraw, i.e. right before the vanilla draw;
 // the prim color must be written EVERY snowball so one tint can't bleed into the next.
 static void OotmmSnowballPreDraw(Actor* actor, bool* /*should*/) {
-    if (actor == nullptr || gPlayState == nullptr || !ootmm::twos2h::HasPcSeed() ||
-        !CVarGetInteger("gRando.CSMC", 0)) {
+    // The seed's own csmc setting decides (CamcEnabled below), NOT the native gRando.CSMC CVar.
+    if (actor == nullptr || gPlayState == nullptr || !ootmm::twos2h::HasPcSeed()) {
         return;
     }
     u8 r = 255;
@@ -601,8 +810,11 @@ static void OotmmSnowballPreDraw(Actor* actor, bool* /*should*/) {
     if (rc != RC_UNKNOWN) {
         checkId = ootmm::twos2h::CheckIdForRc(rc);
     } else {
-        const Xflag x = MakeXflag(actor);
+        Xflag x = MakeXflag(actor);
         if (x.id >= 0 && x.id != 0xff) {
+            // Apply og's per-actor snowball alias or the xflag never matches the seed key in the snow scenes.
+            if (actor->id == ACTOR_OBJ_SNOWBALL) SnowballAlias(x);
+            else if (actor->id == ACTOR_OBJ_SNOWBALL2) Snowball2Alias(x);
             const std::string* c = LookupCheck(x, 0);
             if (c != nullptr && !ootmm::twos2h::CheckHasNativeRc(*c)) {
                 checkId = c;
@@ -687,7 +899,7 @@ static void OotmmMmSavePrompt_OnFrame() {
                     "\x02"
                     "  Return to Spawn\x11"
                     "\x02"
-                    "  Quit to Menu";
+                    "  Quit Game";
         CustomMessage::EnsureMessageEnd(&entry.msg);
         CustomMessage::StartTextbox(entry.msg, entry);
         return;
@@ -833,6 +1045,20 @@ static void RegisterOotmm2s2hCollectibles() {
         *should = false;
     });
 
+    // Carry draw for OoTMM-xflag bushes; the native handler only colors native-RC bushes.
+    REGISTER_VB_SHOULD(VB_CARRY_GRASS_DRAW_BE_OVERRIDDEN, {
+        ObjGrassCarry* grassCarryActor = va_arg(args, ObjGrassCarry*);
+        if (!*should || grassCarryActor == nullptr || gPlayState == nullptr ||
+            !ootmm::twos2h::HasPcSeed() || !CVarGetInteger("gRando.CSMC", 0)) {
+            return;
+        }
+        if (Rando::ActorBehavior::GetObjectRandoCheckId(grassCarryActor->grassElem) != RC_UNKNOWN) {
+            return; // native owns this bush
+        }
+        grassCarryActor->actor.draw = OotmmGrassCarryFallbackDraw;
+        *should = false;
+    });
+
     // CSMC texture for FALLBACK-owned pots: the native ObjTsubo override only engages for pots in
     // its curated potMap, so pots known only to the OoTMM xflag identity (e.g. Ancient Castle of
     // Ikana) rendered vanilla. This VB fires at pot SETUP and expects a persistent draw func, so
@@ -897,20 +1123,64 @@ static void RegisterOotmm2s2hCollectibles() {
             ObjectExtension::GetInstance().Set<OotmmPotCsmcId>(actor, OotmmPotCsmcId{ *checkId });
             actor->draw = OotmmTuboTrapCsmcDraw;
         });
+
+    // CSMC for FALLBACK-owned small crates (Obj_Kibako): VB fires at crate SETUP; no og MM alias for Obj_Kibako.
+    REGISTER_VB_SHOULD(VB_CRATE_DRAW_BE_OVERRIDDEN, {
+        Actor* actor = va_arg(args, Actor*);
+        if (!*should || actor == nullptr || gPlayState == nullptr || !ootmm::twos2h::HasPcSeed() ||
+            !CVarGetInteger("gRando.CSMC", 0)) {
+            return;
+        }
+        if (Rando::ActorBehavior::GetObjectRandoCheckId(actor) != RC_UNKNOWN) {
+            return; // native CSMC colors it
+        }
+        Xflag x = MakeXflag(actor);
+        if (x.id < 0 || x.id == 0xff) {
+            return;
+        }
+        const std::string* checkId = LookupCheck(x, 0);
+        if (checkId == nullptr || ootmm::twos2h::CheckHasNativeRc(*checkId) || IsCheckCompleted(*checkId)) {
+            return;
+        }
+        ObjectExtension::GetInstance().Set<OotmmPotCsmcId>(actor, OotmmPotCsmcId{ *checkId });
+        actor->draw = OotmmSmallCrateCsmcDraw;
+        *should = false;
+    });
+
+    // Obj_Kibako2 has no draw-override VB (draw set at init via ActorProfile): resolve the xflag at init and swap the draw directly.
+    GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnActorInit>(
+        ACTOR_OBJ_KIBAKO2, [](Actor* actor) {
+            if (gPlayState == nullptr || !ootmm::twos2h::HasPcSeed() || !CVarGetInteger("gRando.CSMC", 0)) {
+                return;
+            }
+            if (Rando::ActorBehavior::GetObjectRandoCheckId(actor) != RC_UNKNOWN) {
+                return; // native owns it
+            }
+            Xflag x = MakeXflag(actor);
+            if (x.id < 0 || x.id == 0xff) {
+                return;
+            }
+            CrateAlias(x); // Goron Village spring -> winter (og ObjKibako2_Alias)
+            const std::string* checkId = LookupCheck(x, 0);
+            if (checkId == nullptr || ootmm::twos2h::CheckHasNativeRc(*checkId) || IsCheckCompleted(*checkId)) {
+                return;
+            }
+            ObjectExtension::GetInstance().Set<OotmmPotCsmcId>(actor, OotmmPotCsmcId{ *checkId });
+            actor->draw = OotmmLargeCrateCsmcDraw;
+        });
+
     REGISTER_VB_SHOULD(VB_BARREL_OR_CRATE_DROP_COLLECTIBLE, {
         Actor* actor = va_arg(args, Actor*);
         if (Handle(actor, K_CRATE)) *should = false;
     });
-    // Snowballs (Obj_Snowball/2) and trees (En_Snowwd / Obj_Yasi). Both VBs pass a single Actor*,
-    // flat xflag (slice 0), no alias. Native ObjSnowball/ObjTree also register these but bail on
-    // RC_UNKNOWN, and Handle() defers when the native already claimed the actor — same proven arch.
+    // Snowballs and roll-breakable trees: flat xflag (slice 0); Handle() applies the per-actor og alias and defers to the native claim.
     REGISTER_VB_SHOULD(VB_SNOWBALL_DROP_COLLECTIBLE, {
         Actor* actor = va_arg(args, Actor*);
-        if (Handle(actor, K_CRATE)) *should = false;
+        if (Handle(actor, K_SNOWBALL)) *should = false;
     });
     REGISTER_VB_SHOULD(VB_TREE_DROP_COLLECTIBLE, {
         Actor* actor = va_arg(args, Actor*);
-        if (Handle(actor, K_CRATE)) *should = false;
+        if (Handle(actor, K_TREE)) *should = false;
     });
 
     // Rocks (En_Ishi small rocks / silver boulders): single-slice xflag + EnIshi_Alias port.
@@ -1017,6 +1287,36 @@ static void RegisterOotmm2s2hCollectibles() {
                                                                                      OotmmSnowballPreDraw);
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::ShouldActorDraw>(ACTOR_OBJ_SNOWBALL2,
                                                                                      OotmmSnowballPreDraw);
+
+    // og blastMaskCooldown (mm/patches/blast_mask.S): apply og's exact frame counts; "default" keeps vanilla 310.
+    REGISTER_VB_SHOULD(VB_SET_BLAST_MASK_COOLDOWN_TIMER, {
+        if (!*should || gPlayState == nullptr || !ootmm::twos2h::HasPcSeed()) {
+            return;
+        }
+        const ootmm::Runtime* rt = ootmm::twos2h::ActiveRuntime();
+        const ootmm::Seed* seed = rt != nullptr ? rt->ActiveSeed() : nullptr;
+        if (seed == nullptr) {
+            return;
+        }
+        const std::string cd = seed->GetStringSetting("blastMaskCooldown", "default");
+        int frames;
+        if (cd == "instant") {
+            frames = 1;    // og 0x001
+        } else if (cd == "veryshort") {
+            frames = 32;   // og 0x020
+        } else if (cd == "short") {
+            frames = 128;  // og 0x080
+        } else if (cd == "long") {
+            frames = 512;  // og 0x200
+        } else if (cd == "verylong") {
+            frames = 1024; // og 0x400
+        } else {
+            return; // "default" -> vanilla 310 (og 0x136)
+        }
+        Player* player = GET_PLAYER(gPlayState);
+        player->blastMaskTimer = (u16)frames;
+        *should = false;
+    });
 
     // og's keaton statics live in the overlay and reset when it reloads — mirror that per scene
     // load so a fresh clump starts in the rotating (undisturbed) state again.
@@ -1142,6 +1442,62 @@ static void RegisterOotmm2s2hCollectibles() {
         }
     });
 
+    // Invisible rupees (En_Invisible_Ruppe): og treats them like En_Hit_Tag wonder items; gate both the drop and the self-kill.
+    REGISTER_VB_SHOULD(VB_INVISIBLE_RUPPE_DROP_COLLECTIBLE, {
+        Actor* actor = va_arg(args, Actor*);
+        if (!*should || actor == nullptr || gPlayState == nullptr || !ootmm::twos2h::HasPcSeed()) return;
+        const Xflag x = MakeXflag(actor);
+        const std::string* checkId = LookupCheck(x, 0);
+        if (checkId == nullptr || ootmm::twos2h::CheckHasNativeRc(*checkId) || IsCheckCompleted(*checkId)) return;
+        // Wonder checks give DIRECTLY on walk-in, no ground collectible (same as the En_Hit_Tag path).
+        ootmm::twos2h::Ootmm2s2hAnnounceForeignPickup(checkId->c_str());
+        ootmm::twos2h::NotifyCheckCollected(*checkId);
+        *should = false;
+    });
+    // Keep a shuffled, uncollected invisible rupee alive (mirror of VB_HIT_TAG_KILL_ON_SWITCH_FLAG).
+    REGISTER_VB_SHOULD(VB_INVISIBLE_RUPPE_KILL_ON_SWITCH_FLAG, {
+        Actor* actor = va_arg(args, Actor*);
+        if (!*should || actor == nullptr || gPlayState == nullptr || !ootmm::twos2h::HasPcSeed()) return;
+        const Xflag x = MakeXflag(actor);
+        const std::string* checkId = LookupCheck(x, 0);
+        if (checkId != nullptr && !ootmm::twos2h::CheckHasNativeRc(*checkId) && !IsCheckCompleted(*checkId)) {
+            *should = false;
+        }
+    });
+    // og Draw_GlitterGi parity: an uncollected shuffled invisible rupee sparkles in its CAMC color.
+    GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnActorUpdate>(
+        ACTOR_EN_INVISIBLE_RUPPE, [](Actor* actor) {
+            if (actor == nullptr || gPlayState == nullptr || !ootmm::twos2h::HasPcSeed() ||
+                actor->xzDistToPlayer > 1000.0f) {
+                return;
+            }
+            const ootmm::Runtime* rt = ootmm::twos2h::ActiveRuntime();
+            const ootmm::Seed* seed = rt != nullptr ? rt->ActiveSeed() : nullptr;
+            if (seed == nullptr) {
+                return;
+            }
+            const Xflag x = MakeXflag(actor);
+            const std::string* checkId = LookupCheck(x, 0);
+            if (checkId == nullptr || ootmm::twos2h::CheckHasNativeRc(*checkId) || IsCheckCompleted(*checkId)) {
+                return;
+            }
+            ootmm::CamcCategory cat = ootmm::CamcCategory::Major; // "could be anything" gold
+            if (ootmm::CamcEnabled(*seed, rt->HasObtainedAgony())) {
+                if (const ootmm::ItemPlacement* p = seed->FindPlacement(ootmm::Game::Mm, *checkId)) {
+                    cat = ootmm::CamcCategoryForItem(ootmm::twos2h::OotmmVisualItemId(*p, *seed), p->item.game, *seed);
+                }
+            }
+            const ootmm::CamcColor c = ootmm::CamcTypeColor(cat);
+            Color_RGBA8 prim = { c.r, c.g, c.b, 255 };
+            Color_RGBA8 env = { 255, 255, 255, 255 };
+            Vec3f vel = { 0.0f, -0.05f, 0.0f };
+            Vec3f accel = { 0.0f, -0.025f, 0.0f };
+            Vec3f pos = { Rand_CenteredFloat(1.0f) + actor->world.pos.x,
+                          (Rand_ZeroOne() * 25.0f) + actor->world.pos.y + 10.0f,
+                          Rand_CenteredFloat(1.0f) + actor->world.pos.z };
+            EffectSsKirakira_SpawnFocused(gPlayState, &pos, &vel, &accel, &prim, &env, 2000, 100);
+        });
+
     // Fountain fairies: a FAIRY_TYPE_4 En_Elf spawns 8 member fairies; OoTMM keys them as
     // sliceId 0..7 on the SPAWNER's xflag and awards on touch. We replace each uncollected
     // shuffled member with a walk-over collectible arranged in a ring around the fountain;
@@ -1239,7 +1595,8 @@ static void RegisterOotmm2s2hCollectibles() {
     // (mm/play/jp_layout.c ComboPlay_JpLayoutDekuPalace — verbatim positions/params). The two
     // rupees are OoTMM checks keyed (scene 0x2b, room 0x02, ids 0x0a/0x0b, slice 0); spawn them
     // as tagged collectibles (or the vanilla rupee when unshuffled/collected-elsewhere-seed).
-    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnRoomInit>([](s16 sceneId, s8 roomNum) {
+    // Must spawn from AfterRoomSceneCommands, NOT OnRoomInit (objects not loaded yet -> Actor_Spawn NULL); mirrors Restorations/JPGrottos.cpp.
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::AfterRoomSceneCommands>([](s8 sceneId, s8 roomNum) {
         if (gPlayState == nullptr || !ootmm::twos2h::HasPcSeed() || sceneId != SCENE_22DEKUCITY) return;
         const ootmm::Runtime* rt = ootmm::twos2h::ActiveRuntime();
         const ootmm::Seed* seed = rt != nullptr ? rt->ActiveSeed() : nullptr;
@@ -1266,6 +1623,21 @@ static void RegisterOotmm2s2hCollectibles() {
             Actor_Spawn(&gPlayState->actorCtx, gPlayState, ACTOR_EN_ITEM00, x, y, z, 0, 0, 0, vanillaParams);
         };
 
+        // US exit list lacks the JP grotto entrances at idx 4/5/7/8: redirect setupExitList to a JP-aware copy (vanilla entries preserved).
+        static u16 sJpExitList[16];
+        if (gPlayState->setupExitList != sJpExitList) {
+            u16* src = gPlayState->setupExitList;
+            for (int i = 0; i < 16; ++i) {
+                sJpExitList[i] = src[i]; // fresh original (scene load / alt-setup change)
+            }
+            gPlayState->setupExitList = sJpExitList;
+        }
+        // idx = Door_Ana exit index (params & 0x1F); mapping from hole positions + deku_palace_jp.yml world graph.
+        sJpExitList[4] = 0x1480; // MM_GROTTO_JP_CLIMB_RIGHT (hole 0x304)
+        sJpExitList[5] = 0x1460; // MM_GROTTO_JP_LINE_END    (hole 0x305, high ledge)
+        sJpExitList[7] = 0x14F0; // MM_GROTTO_JP_CLIMB_LEFT  (hole 0x307)
+        sJpExitList[8] = 0x14E0; // MM_GROTTO_JP_LINE_START  (hole 0x308, ground)
+
         if (roomNum == 0x01) {
             // Top grotto + right climb grotto (generic grottos, content in params) + torch.
             Actor_Spawn(&gPlayState->actorCtx, gPlayState, ACTOR_DOOR_ANA, 354.0f, 160.0f, 712.0f, 0, 0, 0, 0x305);
@@ -1276,6 +1648,9 @@ static void RegisterOotmm2s2hCollectibles() {
         } else if (roomNum == 0x02) {
             spawnTorch(-1040.0f, 0.0f, 656.0f);
             spawnTorch(-420.0f, 0.0f, 1295.0f);
+            // Left-side grottos: the other ends of the two passages (og deku_palace.S room-0x02 spawns).
+            Actor_Spawn(&gPlayState->actorCtx, gPlayState, ACTOR_DOOR_ANA, -420.0f, 0.0f, 1340.0f, 0, 0, 0, 0x307);
+            Actor_Spawn(&gPlayState->actorCtx, gPlayState, ACTOR_DOOR_ANA, -1040.0f, 0.0f, 701.0f, 0, 0, 0, 0x308);
         }
     });
 

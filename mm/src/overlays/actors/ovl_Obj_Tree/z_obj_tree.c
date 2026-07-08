@@ -6,6 +6,7 @@
 
 #include "z_obj_tree.h"
 #include "objects/object_tree/object_tree.h"
+#include "GameInteractor/GameInteractor.h"
 
 #define FLAGS (ACTOR_FLAG_UPDATE_DURING_OCARINA)
 
@@ -165,6 +166,8 @@ void ObjTree_UpdateCollision(ObjTree* this, PlayState* play) {
         CollisionCheck_SetAC(play, &play->colChkCtx, &this->collider.base);
         if (this->dyna.actor.home.rot.y == 1) {
             this->dyna.actor.home.rot.y = 0;
+            // OoTMM (og ObjTree_DropCustom): return intentionally unused — Obj_Tree has no vanilla drop to suppress.
+            GameInteractor_Should(VB_TREE_DROP_COLLECTIBLE, true, &this->dyna.actor);
             ObjTree_SetupSway(this);
         }
     }

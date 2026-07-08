@@ -8,9 +8,11 @@
 #include "2s2h/CustomItem/CustomItem.h" // CUSTOM_ITEM_FLAGS for the decoy presentation
 #include "2s2h/Enhancements/Ootmm/Ootmm2s2hForeignModels.h"
 #include "2s2h/GameInteractor/GameInteractor.h" // GIEventTrap safe-state deferral for traps
+#include "ootmm/Camc.hpp" // ProgressiveTierName (og tier-resolved prompt names)
 #include "ootmm/NativeGrantAction.hpp"
 #include "ootmm/Runtime.hpp"
 
+#include <algorithm>
 #include <deque>
 #include <optional>
 #include <string>
@@ -23,6 +25,9 @@ extern "C" {
 #include "macros.h"
 #include "variables.h"
 #include "z64.h"
+// Delivery-failure accounting (verify self-test); defined at the bottom of this file.
+void Ootmm_SelftestNoteDeliveryFailure(const char* itemId);
+int32_t Ootmm_SelftestDeliveryFailures(void);
 // MM Player_ApplyDamage (APPLY_DAMAGE_ADDR in ootmm_core traps.c); declared locally, no public header exposes it.
 void func_80833B18(PlayState* play, Player* thisx, s32 arg2, f32 speed, f32 velocityY, s16 arg5,
                    s32 invincibilityTimer);
@@ -283,19 +288,26 @@ void DecoyDraw(Actor* actor, PlayState* play) {
     if (decoy != nullptr && decoy->itemId == "NOTHING") {
         return;
     }
-    // Calibrate the 0.015 idle scale to og's absolute 0.35 while preserving the engine's reveal-state
-    // ratios (0.007 prompt / 0.010 overhead); a flat 0.35 blew the prompt model to full ground-drop size.
-    { const float s = 0.35f / 0.015f; Matrix_Scale(s, s, s, MTXMODE_APPLY); }
-    if (decoy != nullptr && !decoy->itemId.empty() && Ootmm2s2hDrawForeignModelById(play, decoy->itemId.c_str())) {
-        return;
+    // og Item_Decoy draws at ABSOLUTE 0.35; normalize by the live actor scale (mirror of the CheckQueue showcase).
+    if (actor->scale.x > 0.0001f) {
+        const float s = 0.35f / actor->scale.x;
+        Matrix_Scale(s, s, s, MTXMODE_APPLY);
     }
-    RandoItemId model = RI_JUNK;
-    if (decoy != nullptr) {
-        if (const std::optional<RandoItemId> ri = MmItemIdToRI(decoy->itemId)) {
-            model = *ri;
+    if (decoy != nullptr && !decoy->itemId.empty()) {
+        // Share the ground draw's resolution order: exact native MM art, ported foreign model, then OOT_-normalized SHARED_.
+        if (const std::optional<RandoItemId> exact = OotmmExactDrawRI(decoy->itemId)) {
+            Rando::DrawItem(*exact, RC_UNKNOWN, actor);
+            return;
+        }
+        if (Ootmm2s2hDrawForeignModelById(play, decoy->itemId.c_str())) {
+            return;
+        }
+        if (decoy->itemId.rfind("SHARED_", 0) == 0 &&
+            Ootmm2s2hDrawForeignModelById(play, ("OOT_" + decoy->itemId.substr(7)).c_str())) {
+            return;
         }
     }
-    Rando::DrawItem(model, RC_UNKNOWN, actor);
+    Rando::DrawItem(RI_JUNK, RC_UNKNOWN, actor);
 }
 
 void DecoyGive(Actor* actor, PlayState* play) {
@@ -368,7 +380,19 @@ void Ootmm2s2hAnnounceForeignPickup(const char* checkId) {
         EnqueueDecoy(std::string(), p->item.id);
         return;
     }
-    const std::string name = !p->item.name.empty() ? p->item.name : p->item.id;
+    std::string name = !p->item.name.empty() ? p->item.name : p->item.id;
+    // og foreign display: progressives show the BASE tier name, never the seed's generic label.
+    {
+        const ootmm::Runtime* rt = ootmm::twos2h::ActiveRuntime();
+        const ootmm::Seed* seed = rt != nullptr ? rt->ActiveSeed() : nullptr;
+        if (seed != nullptr) {
+            const std::string baseName =
+                ootmm::ProgressiveTierName(*seed, itemGame.value_or(Game::Mm), p->item.id, 0);
+            if (!baseName.empty()) {
+                name = baseName;
+            }
+        }
+    }
     const char* gameName = itemGame.has_value() ? (*itemGame == Game::Oot ? "Ocarina of Time" : "Majora's Mask")
                                                 : nullptr;
     std::string dest;
@@ -408,6 +432,18 @@ void TwoS2HGrantOperationAdapter::ApplyGrant(const ResolvedGrant& grant) {
     const bool silent = presentedByCheck || startingItem || OotmmConsumeSilentReplayGrant();
     std::string itemName =
         !grant.delivery.item.name.empty() ? grant.delivery.item.name : grant.operation.itemId;
+    // og Item_Progressive naming: announce the tier this grant unlocks; PortBridge grants before RecordGrant, so the prior count IS the tier.
+    {
+        const ootmm::Runtime* rt = ootmm::twos2h::ActiveRuntime();
+        const ootmm::Seed* seed = rt != nullptr ? rt->ActiveSeed() : nullptr;
+        if (seed != nullptr) {
+            const std::string tierName = ootmm::ProgressiveTierName(
+                *seed, ootmm::Game::Mm, grant.operation.itemId, rt->CountGrantedItemId(grant.operation.itemId));
+            if (!tierName.empty()) {
+                itemName = tierName;
+            }
+        }
+    }
     const auto present = [&](const std::string& message) {
         if (!silent) {
             EnqueueDecoy(message, grant.operation.itemId);
@@ -438,13 +474,7 @@ void TwoS2HGrantOperationAdapter::ApplyGrant(const ResolvedGrant& grant) {
         return;
     }
 
-    // og progressive naming: shared hookshot announces the resolved level (Hookshot then Longshot).
-    // PortBridge grants BEFORE RecordGrant, so the count excludes the current one.
-    if (grant.operation.itemId == "SHARED_HOOKSHOT") {
-        const ootmm::Runtime* hookRt = ootmm::twos2h::ActiveRuntime();
-        const std::size_t prior = hookRt != nullptr ? hookRt->CountGrantedItemId("SHARED_HOOKSHOT") : 0;
-        itemName = prior == 0 ? "Hookshot" : "Longshot";
-    }
+    // (Shared hookshot tier naming is covered by the ProgressiveTierName resolution above.)
 
     // Traps apply an effect instead of an item: enqueue on the safe-state queue and return (must not fall through to item-give).
     if (const int trap = MmTrapTypeForId(grant.operation.itemId); trap >= 0) {
@@ -486,6 +516,186 @@ void TwoS2HGrantOperationAdapter::ApplyGrant(const ResolvedGrant& grant) {
         }
     }
 
+    // og addItemBottleNewMm (item_add.c:956): grant a NEW bottle already holding the content; full slots fall through to RI_BOTTLE_EMPTY.
+    u8 bottleContent = ITEM_NONE;
+    if (grant.operation.itemId == "MM_BOTTLE_FAIRY") {
+        bottleContent = ITEM_FAIRY;
+    } else if (grant.operation.itemId == "MM_BOTTLE_BIG_POE") {
+        bottleContent = ITEM_BIG_POE;
+    } else if (grant.operation.itemId == "MM_BOTTLE_POTION_BLUE") {
+        bottleContent = ITEM_POTION_BLUE;
+    } else if (grant.operation.itemId == "MM_BOTTLE_POE") {
+        bottleContent = ITEM_POE;
+    } else if (grant.operation.itemId == "MM_BOTTLE_POTION_GREEN") {
+        bottleContent = ITEM_POTION_GREEN;
+    }
+    // og-custom contents MM has no item for (blue fire / Ruto's letter) deliver as an empty bottle via the map below.
+    if (bottleContent != ITEM_NONE) {
+        for (s32 slot = SLOT_BOTTLE_1; slot <= SLOT_BOTTLE_6; ++slot) {
+            if (gSaveContext.save.saveInfo.inventory.items[slot] == ITEM_NONE) {
+                gSaveContext.save.saveInfo.inventory.items[slot] = bottleContent;
+                present(fastBuy ? std::string() : "You got %g" + itemName + fromSuffix + "%w!");
+                return;
+            }
+        }
+        // No empty slot: fall through and grant a plain empty bottle (RI_BOTTLE_EMPTY below).
+    }
+
+    // og addItemBottleRefillMm (item_add.c:973): fill the first owned EMPTY bottle, else void (never creates a bottle).
+    {
+        u8 refillContent = ITEM_NONE;
+        const std::string& iid = grant.operation.itemId;
+        if (iid == "MM_BUGS") {
+            refillContent = ITEM_BUG;
+        } else if (iid == "MM_MILK") {
+            // og MM_MILK is refill-only junk; must NOT fall through to the map's RI_BOTTLE_MILK (grants a NEW bottle).
+            refillContent = ITEM_MILK_BOTTLE;
+        } else if (iid == "MM_GOLD_DUST") {
+            refillContent = ITEM_GOLD_DUST; // og MM_GOLD_DUST: refill-only (bottled gold dust is the MAJOR variant)
+        } else if (iid == "MM_WEIRD_MUSHROOM") {
+            refillContent = ITEM_MUSHROOM; // og MM_WEIRD_MUSHROOM: refill-only
+        } else if (iid == "MM_SEAHORSE2") {
+            refillContent = ITEM_SEAHORSE; // og MM_SEAHORSE2: refill-only
+        } else if (iid == "MM_FISH") {
+            refillContent = ITEM_FISH;
+        } else if (iid == "MM_POE") {
+            refillContent = ITEM_POE;
+        } else if (iid == "MM_BIG_POE") {
+            refillContent = ITEM_BIG_POE;
+        } else if (iid == "MM_BLUE_FIRE") {
+            // og custom blue-fire content: 2s2h has none, bottle spring water instead.
+            refillContent = ITEM_SPRING_WATER;
+        }
+        if (refillContent != ITEM_NONE) {
+            for (s32 slot = SLOT_BOTTLE_1; slot <= SLOT_BOTTLE_6; ++slot) {
+                if (gSaveContext.save.saveInfo.inventory.items[slot] == ITEM_BOTTLE) {
+                    gSaveContext.save.saveInfo.inventory.items[slot] = refillContent;
+                    break;
+                }
+            }
+            present(fastBuy ? std::string() : "You got %g" + itemName + fromSuffix + "%w!");
+            return;
+        }
+    }
+
+    // og addItemBigFairyMm: a loose Big Fairy heals 8 hearts and restores 0x60 magic.
+    if (grant.operation.itemId == "MM_FAIRY_BIG") {
+        gSaveContext.save.saveInfo.playerData.health = static_cast<s16>(
+            std::min<int>(gSaveContext.save.saveInfo.playerData.health + 8 * 0x10,
+                          gSaveContext.save.saveInfo.playerData.healthCapacity));
+        if (gSaveContext.save.saveInfo.playerData.isMagicAcquired && gPlayState != nullptr) {
+            Magic_Add(gPlayState, 0x60);
+        }
+        present(fastBuy ? std::string() : "You got %g" + itemName + fromSuffix + "%w!");
+        return;
+    }
+
+    // og cross-content MM upgrades (progressive.c:188-307 + item_add.c): tiers persist via MM's unused UPG_* fields + the granted ledger.
+    {
+        const std::string& iid = grant.operation.itemId;
+        const ootmm::Runtime* rt = ootmm::twos2h::ActiveRuntime();
+        const ootmm::Seed* seed = rt != nullptr ? rt->ActiveSeed() : nullptr;
+        bool handled = false;
+        if (iid == "MM_STRENGTH") {
+            // Goron Bracelet -> Silver Gauntlets -> Golden Gauntlets (og progressiveStrengthMm).
+            const uint32_t cur = CUR_UPG_VALUE(UPG_STRENGTH);
+            if (cur < 3) {
+                Inventory_ChangeUpgrade(UPG_STRENGTH, cur + 1);
+            }
+            handled = true;
+        } else if (iid == "MM_SCALE") {
+            // og progressiveDiveMm: the bronze rung (bronzeScale only) has no upgrade write; without it the first copy is Silver.
+            const bool bronzeRung = seed != nullptr && seed->GetBoolSetting("bronzeScale", false);
+            std::size_t n = rt != nullptr
+                                ? rt->CountGrantedItemId("MM_SCALE") + rt->CountGrantedItemId("SHARED_SCALE")
+                                : 0;
+            if (!bronzeRung) {
+                ++n;
+            }
+            if (n >= 1) {
+                const uint32_t tier = n >= 2 ? 2u : 1u;
+                if (CUR_UPG_VALUE(UPG_SCALE) < tier) {
+                    Inventory_ChangeUpgrade(UPG_SCALE, tier);
+                }
+            }
+            handled = true;
+        } else if (iid == "MM_NUT_UPGRADE") {
+            // og progressiveUpgradeNutMm: capacity tier 2 then 3.
+            Inventory_ChangeUpgrade(UPG_DEKU_NUTS, CUR_UPG_VALUE(UPG_DEKU_NUTS) < 2 ? 2 : 3);
+            handled = true;
+        } else if (iid == "MM_STICK_UPGRADE") {
+            // og progressiveUpgradeStickMm: capacity tier 2 then 3.
+            Inventory_ChangeUpgrade(UPG_DEKU_STICKS, CUR_UPG_VALUE(UPG_DEKU_STICKS) < 2 ? 2 : 3);
+            handled = true;
+        } else if (iid == "MM_BOMBCHU_BAG") {
+            // og bombchu.c: bag ownership makes bombchus carryable; register the inventory item.
+            INV_CONTENT(ITEM_BOMBCHU) = ITEM_BOMBCHU;
+            handled = true;
+        } else if (iid == "MM_SHIELD") {
+            // og progressiveShieldMm: (Deku ->) Hero -> Mirror; Hero's Shield stands in for the missing Deku rung.
+            const bool dekuRung = seed != nullptr && (seed->GetBoolSetting("dekuShieldMm", false) ||
+                                                      seed->GetBoolSetting("sharedShields", false));
+            std::size_t n = rt != nullptr
+                                ? rt->CountGrantedItemId("MM_SHIELD") + rt->CountGrantedItemId("SHARED_SHIELD")
+                                : 0;
+            if (!dekuRung) {
+                ++n;
+            }
+            Rando::GiveItem(n >= 2 ? RI_SHIELD_MIRROR : RI_SHIELD_HERO);
+            handled = true;
+        } else if (iid == "MM_SHIELD_DEKU") {
+            // Standalone Deku Shield (dekuShieldMm): no native MM equivalent; deliver the Hero's Shield.
+            Rando::GiveItem(RI_SHIELD_HERO);
+            handled = true;
+        } else if (iid.rfind("MM_KEY_RING_", 0) == 0 || iid == "MM_SKELETON_KEY") {
+            // og addItemKeyRingMm/addItemSkeletonKeyMm: grant the dungeon's WHOLE key set (skeleton key: all dungeons).
+            struct Ring {
+                const char* suffix;
+                RandoItemId key;
+                int count;
+            };
+            static constexpr Ring kRings[] = {
+                { "WF", RI_WOODFALL_SMALL_KEY, 1 },
+                { "SH", RI_SNOWHEAD_SMALL_KEY, 3 },
+                { "GB", RI_GREAT_BAY_SMALL_KEY, 1 },
+                { "ST", RI_STONE_TOWER_SMALL_KEY, 4 },
+            };
+            for (const Ring& ring : kRings) {
+                if (iid == "MM_SKELETON_KEY" || iid == std::string("MM_KEY_RING_") + ring.suffix) {
+                    for (int i = 0; i < ring.count; ++i) {
+                        Rando::GiveItem(ring.key);
+                    }
+                }
+            }
+            handled = true;
+        } else if (iid == "MM_TRANSCENDENT_FAIRY") {
+            // og addItemTranscendentFairy: heal 20 hearts, town fairy, max all four dungeons' stray fairies.
+            gSaveContext.save.saveInfo.playerData.health = static_cast<s16>(
+                std::min<int>(gSaveContext.save.saveInfo.playerData.health + 20 * 0x10,
+                              gSaveContext.save.saveInfo.playerData.healthCapacity));
+            for (int i = 0; i < 4; ++i) {
+                gSaveContext.save.saveInfo.inventory.strayFairies[i] = 15;
+            }
+            Rando::GiveItem(RI_CLOCK_TOWN_STRAY_FAIRY);
+            handled = true;
+        } else if (iid == "MM_PLATINUM_TOKEN") {
+            // og addItemGsTokenPlatinumMm: max both spider houses (30 swamp / 30 ocean).
+            gSaveContext.save.saveInfo.skullTokenCount = (30u << 0x10) | 30u;
+            SET_QUEST_ITEM(QUEST_QUIVER); // token-count display flag (see z_parameter.c note)
+            handled = true;
+        } else if (iid == "MM_SWORD" && seed != nullptr &&
+                   seed->GetStringSetting("progressiveGFS", "separate") == "progressive" &&
+                   GET_CUR_EQUIP_VALUE(EQUIP_TYPE_SWORD) == EQUIP_VALUE_SWORD_GILDED) {
+            // og progressiveSwordMm: with progressiveGFS='progressive' the 4th sword tier is the Great Fairy Sword.
+            Rando::GiveItem(RI_GREAT_FAIRY_SWORD);
+            handled = true;
+        }
+        if (handled) {
+            present(fastBuy ? std::string() : "You got %g" + itemName + fromSuffix + "%w!");
+            return;
+        }
+    }
+
     // Deliver MM items through 2S2H's native randomizer give using the full item map (not just
     // RandoItemFromSymbol). Rando::GiveItem applies silently; presentation follows og's decoy rules.
     if (const std::optional<RandoItemId> ri = MmItemIdToRI(grant.operation.itemId)) {
@@ -501,11 +711,24 @@ void TwoS2HGrantOperationAdapter::ApplyGrant(const ResolvedGrant& grant) {
     }
 
     // No native MM delivery path. Souls/buttons handled above; anything else is an OoTMM cross-content item
-    // (OoT spells/tunics/boots/hammer/etc.) with no 2S2H native equivalent. Warn instead of silently dropping.
+    // (OoT spells/tunics/etc.) with no native equivalent. Count + warn — the verify self-test fails on any non-zero count.
     const std::string& id = grant.operation.itemId;
     if (id.rfind("MM_SOUL", 0) != 0 && id.rfind("MM_BUTTON", 0) != 0) {
-        SPDLOG_WARN("[OoTMM] MM item '{}' has no native 2S2H delivery (cross-content); not delivered.", id);
+        Ootmm_SelftestNoteDeliveryFailure(id.c_str());
     }
+}
+
+// --- Delivery-failure accounting (verify self-test) -----------------------------------------
+static int32_t gOotmmDeliveryFailuresMm = 0;
+
+extern "C" void Ootmm_SelftestNoteDeliveryFailure(const char* itemId) {
+    ++gOotmmDeliveryFailuresMm;
+    SPDLOG_WARN("[OoTMM] DELIVERY FAILURE #{}: item '{}' reached a terminal no-delivery branch",
+                gOotmmDeliveryFailuresMm, itemId != nullptr ? itemId : "<null>");
+}
+
+extern "C" int32_t Ootmm_SelftestDeliveryFailures(void) {
+    return gOotmmDeliveryFailuresMm;
 }
 
 } // namespace ootmm::twos2h

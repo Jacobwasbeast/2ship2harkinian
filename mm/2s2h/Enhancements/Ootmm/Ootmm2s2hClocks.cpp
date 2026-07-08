@@ -334,6 +334,15 @@ extern u16 sPersistentCycleWeekEventRegs[];                         // z_sram_NE
 
 namespace {
 
+// og mm/save.c:143-159: exempt the five temples' explored floors/rooms from the end-of-cycle map-state wipe.
+constexpr s32 kMapPersistentTemples[] = { SCENE_MITURIN, SCENE_HAKUGIN, SCENE_SEA, SCENE_INISIE_N, SCENE_INISIE_R };
+
+struct TempleMapState {
+    u32 clearedRoom = 0;
+    u32 floorsVisited = 0; // permanentSceneFlags.unk_14
+    u32 roomsVisited = 0;  // permanentSceneFlags.rooms
+};
+
 struct CycleSnapshot {
     bool valid = false;
     decltype(gSaveContext.save.saveInfo.inventory) inventory;
@@ -345,6 +354,7 @@ struct CycleSnapshot {
     decltype(gSaveContext.rupeeAccumulator) rupeeAccumulator;
     u8 stolen1 = STOLEN_ITEM_NONE;
     u8 stolen2 = STOLEN_ITEM_NONE;
+    TempleMapState templeMaps[ARRAY_COUNT(kMapPersistentTemples)];
 };
 CycleSnapshot gCycleSnap;
 
@@ -399,6 +409,13 @@ void ApplyOgCyclePersistence() {
         sPersistentCycleSceneFlags[SCENE_REDEAD].switch0 |= 0xc0000000 | 0x00000082;
         sPersistentCycleSceneFlags[SCENE_REDEAD].switch1 |= 0x000007ff;
     }
+    if (seed != nullptr && seed->GetStringSetting("beneathWell", "vanilla") == "open") {
+        // og CFG_MM_WELL_OPEN (oot/save.c:231-235): pre-set the well's Gibdo/door switches in BOTH tables — cycleSceneFlags for this session (Boot's permanent->cycle copy already ran) and permanents for disk; "open" only, not "remorseless".
+        gSaveContext.save.saveInfo.permanentSceneFlags[SCENE_REDEAD].switch0 |= 0xc0000082;
+        gSaveContext.save.saveInfo.permanentSceneFlags[SCENE_REDEAD].switch1 |= 0x000007ff;
+        gSaveContext.cycleSceneFlags[SCENE_REDEAD].switch0 |= 0xc0000082;
+        gSaveContext.cycleSceneFlags[SCENE_REDEAD].switch1 |= 0x000007ff;
+    }
     sPersistentCycleWeekEventRegs[8] |= 0xcc00;
     sPersistentCycleWeekEventRegs[14] |= 0xc0c0;
 }
@@ -416,6 +433,10 @@ void CycleSnapshotTake() {
     gCycleSnap.rupeeAccumulator = gSaveContext.rupeeAccumulator;
     gCycleSnap.stolen1 = STOLEN_ITEM_1;
     gCycleSnap.stolen2 = STOLEN_ITEM_2;
+    for (size_t i = 0; i < ARRAY_COUNT(kMapPersistentTemples); ++i) {
+        const auto& flags = gSaveContext.save.saveInfo.permanentSceneFlags[kMapPersistentTemples[i]];
+        gCycleSnap.templeMaps[i] = { flags.clearedRoom, flags.unk_14, flags.rooms };
+    }
 }
 
 // Empty a bottle slot to `to` and fix any C/D button that showed its previous content —
@@ -473,6 +494,13 @@ void CycleSnapshotRestore() {
         inv.strayFairies[i] = gCycleSnap.inventory.strayFairies[i];
     }
     gSaveContext.save.saveInfo.skullTokenCount = gCycleSnap.skullTokens;
+    // og save.c temple exemption: restore the five temples' explored floors/rooms map state.
+    for (size_t t = 0; t < ARRAY_COUNT(kMapPersistentTemples); ++t) {
+        auto& flags = gSaveContext.save.saveInfo.permanentSceneFlags[kMapPersistentTemples[t]];
+        flags.clearedRoom |= gCycleSnap.templeMaps[t].clearedRoom;
+        flags.unk_14 |= gCycleSnap.templeMaps[t].floorsVisited;
+        flags.rooms |= gCycleSnap.templeMaps[t].roomsVisited;
+    }
     gSaveContext.save.saveInfo.equips = gCycleSnap.equips;
     gSaveContext.save.shipSaveInfo.dpadEquips = gCycleSnap.dpadEquips;
     if (play != nullptr) {

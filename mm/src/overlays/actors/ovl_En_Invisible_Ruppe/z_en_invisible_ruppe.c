@@ -5,6 +5,7 @@
  */
 
 #include "z_en_invisible_ruppe.h"
+#include "GameInteractor/GameInteractor.h"
 
 #define FLAGS 0x00000000
 
@@ -58,24 +59,26 @@ void func_80C258A0(EnInvisibleRuppe* this, PlayState* play) {
 
 void func_80C2590C(EnInvisibleRuppe* this, PlayState* play) {
     if (this->collider.base.ocFlags1 & OC1_HIT) {
-        switch (INVISIBLERUPPE_GET_3(&this->actor)) {
-            case 0:
-                Audio_PlaySfx(NA_SE_SY_GET_RUPY);
-                Item_DropCollectible(play, &this->actor.world.pos, 0x8000 | ITEM00_RUPEE_GREEN);
-                break;
+        if (GameInteractor_Should(VB_INVISIBLE_RUPPE_DROP_COLLECTIBLE, true, &this->actor)) {
+            switch (INVISIBLERUPPE_GET_3(&this->actor)) {
+                case 0:
+                    Audio_PlaySfx(NA_SE_SY_GET_RUPY);
+                    Item_DropCollectible(play, &this->actor.world.pos, 0x8000 | ITEM00_RUPEE_GREEN);
+                    break;
 
-            case 1:
-                Audio_PlaySfx(NA_SE_SY_GET_RUPY);
-                Item_DropCollectible(play, &this->actor.world.pos, 0x8000 | ITEM00_RUPEE_BLUE);
-                break;
+                case 1:
+                    Audio_PlaySfx(NA_SE_SY_GET_RUPY);
+                    Item_DropCollectible(play, &this->actor.world.pos, 0x8000 | ITEM00_RUPEE_BLUE);
+                    break;
 
-            case 2:
-                Audio_PlaySfx(NA_SE_SY_GET_RUPY);
-                Item_DropCollectible(play, &this->actor.world.pos, 0x8000 | ITEM00_RUPEE_RED);
-                break;
+                case 2:
+                    Audio_PlaySfx(NA_SE_SY_GET_RUPY);
+                    Item_DropCollectible(play, &this->actor.world.pos, 0x8000 | ITEM00_RUPEE_RED);
+                    break;
 
-            default:
-                break;
+                default:
+                    break;
+            }
         }
 
         if (this->switchFlag > SWITCH_FLAG_NONE) {
@@ -100,7 +103,8 @@ void EnInvisibleRuppe_Init(Actor* thisx, PlayState* play) {
         this->switchFlag = SWITCH_FLAG_NONE;
     }
 
-    if ((this->switchFlag > SWITCH_FLAG_NONE) && Flags_GetSwitch(play, this->switchFlag)) {
+    if (GameInteractor_Should(VB_INVISIBLE_RUPPE_KILL_ON_SWITCH_FLAG, true, &this->actor) &&
+        (this->switchFlag > SWITCH_FLAG_NONE) && Flags_GetSwitch(play, this->switchFlag)) {
         Actor_Kill(&this->actor);
         return;
     }

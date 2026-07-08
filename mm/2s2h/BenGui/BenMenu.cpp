@@ -14,6 +14,7 @@
 #include <variant>
 #include <ship/utils/StringHelper.h>
 #include <spdlog/fmt/fmt.h>
+#include <spdlog/spdlog.h>
 #include "variables.h"
 #include <variant>
 #include <tuple>
@@ -2151,19 +2152,7 @@ void BenMenu::InitElement() {
         initFunc();
     }
 
-    // OoTMM: hide Enhancements/Cheats and Dev Tools during a seed; erase after registration
-    // since external init funcs AddWidget into these sections and would throw on a missing entry.
-    if (!ootmm::twos2h::CoordinatorAllowDebugMenus()) {
-        for (const char* hidden : { "Enhancements", "Dev Tools" }) {
-            menuEntries.erase(hidden);
-            menuOrder.erase(std::remove(menuOrder.begin(), menuOrder.end(), hidden), menuOrder.end());
-        }
-        // Reset the persisted header if it points at a now-hidden section.
-        const std::string activeHeader = CVarGetString("gSettings.Menu.ActiveHeader", "Settings");
-        if (!menuEntries.contains(activeHeader)) {
-            CVarSetString("gSettings.Menu.ActiveHeader", "Settings");
-        }
-    }
+    // OoTMM: Enhancements/Dev Tools gating lives in DrawElement — InitElement can run before the coordinator boot config loads.
 
     disabledMap = {
         { DISABLE_FOR_CAMERAS_OFF,
@@ -2291,6 +2280,28 @@ void BenMenu::Draw() {
 }
 
 void BenMenu::DrawElement() {
+    // OoTMM: gate Enhancements/Dev Tools per frame (init-order-proof); only menuOrder is filtered so tabs can return.
+    const bool allowDebug = ootmm::twos2h::CoordinatorAllowDebugMenus();
+    for (const char* gated : { "Enhancements", "Dev Tools" }) {
+        const bool present = std::find(menuOrder.begin(), menuOrder.end(), gated) != menuOrder.end();
+        if (!allowDebug && present) {
+            menuOrder.erase(std::remove(menuOrder.begin(), menuOrder.end(), gated), menuOrder.end());
+        } else if (allowDebug && !present && menuEntries.contains(gated)) {
+            // Restore in canonical position: Enhancements right after Settings, Dev Tools last.
+            if (std::string_view(gated) == "Enhancements") {
+                auto it = std::find(menuOrder.begin(), menuOrder.end(), "Settings");
+                menuOrder.insert(it == menuOrder.end() ? menuOrder.end() : it + 1, gated);
+            } else {
+                menuOrder.push_back(gated);
+            }
+        }
+    }
+    if (!allowDebug) {
+        const std::string activeHeader = CVarGetString("gSettings.Menu.ActiveHeader", "Settings");
+        if (activeHeader == "Enhancements" || activeHeader == "Dev Tools") {
+            CVarSetString("gSettings.Menu.ActiveHeader", "Settings");
+        }
+    }
     Ship::Menu::DrawElement();
 }
 } // namespace BenGui

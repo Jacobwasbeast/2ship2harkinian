@@ -2,6 +2,7 @@
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "2s2h/ShipUtils.h"
 #include "2s2h/Rando/Rando.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hSession.h"
 #include "2s2h_assets.h"
 
 extern "C" {
@@ -549,6 +550,13 @@ bool ShouldShowGetItemCutscene(RandoItemId itemId) {
 }
 
 std::string GetItemName(RandoItemId randoItemId, bool includeArticle, RandoCheckId randoCheckId) {
+    // OoTMM: name the real placement, not the cosmetic randoItemId stand-in (cloaked traps name their disguise, shared progressives their resolved level).
+    if (randoCheckId != RC_UNKNOWN && ootmm::twos2h::HasPcSeed()) {
+        if (const char* real = ootmm::twos2h::OotmmShopItemName(randoCheckId)) {
+            return real;
+        }
+    }
+
     std::string result;
 
     if (includeArticle && !Ship_IsCStringEmpty(Rando::StaticData::Items[randoItemId].article)) {

@@ -7,10 +7,13 @@
 #include "ootmm/FilePacketBridge.hpp"
 #include "ootmm/NativePortSession.hpp"
 #include "Rando/StaticData/StaticData.h"
+#include "2s2h/GameInteractor/GameInteractor.h"
+#include <libultraship/bridge/consolevariablebridge.h>
 
 #include <spdlog/spdlog.h>
 
 #include <exception>
+#include <string_view>
 #include <fstream>
 #include <memory>
 #include <mutex>
@@ -46,6 +49,8 @@ BufferingNetworkAdapter gNetworkAdapter;
 std::unique_ptr<NativePortSession> gSession;
 std::filesystem::path gFileBridgeInboxPath;
 uintmax_t gFileBridgeInboxOffset = 0;
+// True until the first inbox drain: every (re)boot re-reads the whole inbox; live server orders must not re-execute during catch-up.
+bool gFileBridgeInboxCatchUp = true;
 
 NativePortSession& Session() {
     if (!gSession) {
@@ -157,12 +162,20 @@ extern "C" int32_t Ootmm_IsGoalCompleteMm(void) {
     if (goal == "both") return (ganon && majora) ? 1 : 0;
     if (goal == "triforce") {
         const int need = seed->GetIntSetting("triforceGoal", 20);
-        return runtime.CountGrantedItemId("OOT_TRIFORCE") >= static_cast<std::size_t>(need > 0 ? need : 1) ? 1 : 0;
+        const std::size_t owned = runtime.CountGrantedItemIdOnce("OOT_TRIFORCE") +
+                                  runtime.CountGrantedItemIdOnce("MM_TRIFORCE") +
+                                  runtime.CountGrantedItemIdOnce("SHARED_TRIFORCE");
+        return owned >= static_cast<std::size_t>(need > 0 ? need : 1) ? 1 : 0;
     }
     if (goal == "triforce3") {
-        return (runtime.CountGrantedItemId("OOT_TRIFORCE_POWER") > 0 &&
-                runtime.CountGrantedItemId("OOT_TRIFORCE_COURAGE") > 0 &&
-                runtime.CountGrantedItemId("OOT_TRIFORCE_WISDOM") > 0)
+        const auto has = [&](const char* a, const char* b, const char* c) {
+            return runtime.CountGrantedItemIdOnce(a) + runtime.CountGrantedItemIdOnce(b) +
+                       runtime.CountGrantedItemIdOnce(c) >
+                   0;
+        };
+        return (has("OOT_TRIFORCE_POWER", "MM_TRIFORCE_POWER", "SHARED_TRIFORCE_POWER") &&
+                has("OOT_TRIFORCE_COURAGE", "MM_TRIFORCE_COURAGE", "SHARED_TRIFORCE_COURAGE") &&
+                has("OOT_TRIFORCE_WISDOM", "MM_TRIFORCE_WISDOM", "SHARED_TRIFORCE_WISDOM"))
                    ? 1
                    : 0;
     }
@@ -205,12 +218,52 @@ const ootmm::ItemPlacement* OotmmPlacementForRc(RandoCheckId rc) {
     return seed != nullptr ? seed->FindPlacement(ootmm::Game::Mm, *checkId) : nullptr;
 }
 
+// Single display name for an OoTMM placement, shared by every shop/NPC textbox; static keeps the C string alive.
+static const char* PlacementDisplayName(const ootmm::ItemPlacement& p) {
+    const ootmm::Runtime* rt = ActiveRuntime();
+    const ootmm::Seed* seed = rt != nullptr ? rt->ActiveSeed() : nullptr;
+    static std::string result;
+    result = !p.item.name.empty() ? p.item.name : p.item.id;
+    if (seed != nullptr) {
+        // og progressive naming parity: announce the level the shared hookshot resolves to.
+        if (p.item.id == "SHARED_HOOKSHOT" && rt != nullptr) {
+            result = rt->CountGrantedItemId("SHARED_HOOKSHOT") == 0 ? "Hookshot" : "Longshot";
+        }
+        // og cloakTraps: every text surface names the DISGUISE, never the trap.
+        if (p.item.id.find("_TRAP_") != std::string::npos) {
+            const std::string& visualId = OotmmVisualItemId(p, *seed);
+            if (visualId != p.item.id) {
+                for (const ootmm::ItemPlacement& q : seed->placements) {
+                    if (q.item.id == visualId && !q.item.name.empty()) {
+                        result = q.item.name;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    return result.c_str();
+}
+
 const char* OotmmShopItemName(RandoCheckId rc) {
     const ootmm::ItemPlacement* p = OotmmPlacementForRc(rc);
     if (p == nullptr) {
         return nullptr;
     }
-    return !p->item.name.empty() ? p->item.name.c_str() : p->item.id.c_str();
+    return PlacementDisplayName(*p);
+}
+
+const char* OotmmCheckItemNameById(const char* checkId) {
+    if (checkId == nullptr) {
+        return nullptr;
+    }
+    const ootmm::Runtime* rt = ActiveRuntime();
+    const ootmm::Seed* seed = rt != nullptr ? rt->ActiveSeed() : nullptr;
+    const ootmm::ItemPlacement* p = seed != nullptr ? seed->FindPlacement(ootmm::Game::Mm, checkId) : nullptr;
+    if (p == nullptr) {
+        return nullptr;
+    }
+    return PlacementDisplayName(*p);
 }
 
 bool OotmmIsFastBuyItemId(const std::string& itemId) {
@@ -358,16 +411,19 @@ std::size_t PumpFilePacketBridge(const std::filesystem::path& inboxPath, const s
             if (inboxPath != gFileBridgeInboxPath) {
                 gFileBridgeInboxPath = inboxPath;
                 gFileBridgeInboxOffset = 0;
+                gFileBridgeInboxCatchUp = true;
             }
 
+            const bool catchUp = gFileBridgeInboxCatchUp;
+            gFileBridgeInboxCatchUp = false;
             FilePacketReadResult inbound = ReadPacketLines(inboxPath, gFileBridgeInboxOffset);
             gFileBridgeInboxOffset = inbound.nextOffset;
             for (const std::string& packet : inbound.packets) {
                 // Server /teleport orders (addressed + dest-resolved by the launcher) execute
-                // directly; they are not items.
+                // directly; they are not items. LIVE only: never replay past teleports on the catch-up drain.
                 if (packet.find("\"OOTMM_TELEPORT\"") != std::string::npos) {
                     const size_t key = packet.find("\"dest\":\"");
-                    if (key != std::string::npos) {
+                    if (!catchUp && key != std::string::npos) {
                         const size_t start = key + 8;
                         const size_t end = packet.find('"', start);
                         if (end != std::string::npos) {
@@ -389,8 +445,10 @@ std::size_t PumpFilePacketBridge(const std::filesystem::path& inboxPath, const s
                             scope = packet.substr(start, end - start);
                         }
                     }
-                    OotmmUnlockAllChecks(scope);
-                    ++processed;
+                    if (!catchUp) { // live order only — never re-run on the boot catch-up drain
+                        OotmmUnlockAllChecks(scope);
+                        ++processed;
+                    }
                     continue;
                 }
                 if (QueueRemoteGiveItemJson(packet)) {
@@ -437,7 +495,43 @@ std::string ActiveSeedTag() {
     if (seed->playerCount > 1) {
         tag += "_p" + std::to_string(seed->playerId);
     }
+    // Verify/collect self-test runs isolate on a sibling tag so a real playthrough of the same seed is never touched (mirror of SoH).
+    const char* mode = CVarGetString("gOotmm.SelftestMode", "audit");
+    if (CVarGetInteger("gOotmm.Selftest", 0) != 0 && mode != nullptr && std::string_view(mode) != "audit") {
+        tag += "_verify";
+    }
     return tag;
+}
+
+void EnableStandalonePersistence() {
+    // The coordinator owns persistence when it booted this process.
+    if (CoordinatorActive() || !HasPcSeed()) {
+        return;
+    }
+    static bool enabled = false;
+    if (enabled) {
+        return;
+    }
+    enabled = true;
+    const std::string tag = ActiveSeedTag();
+    if (tag.empty()) {
+        return;
+    }
+    // Per-seed ledger beside the per-seed native saves ("saves" is 2s2h's exe-relative root).
+    const std::filesystem::path stateDir = std::filesystem::path("saves") / ("ootmm-" + tag);
+    std::error_code ec;
+    std::filesystem::create_directories(stateDir, ec);
+    const std::string statePath = (stateDir / "state.json").string();
+    SPDLOG_INFO("[OoTMM] standalone persistence enabled: {}", statePath);
+    RestoreRuntimeStateFromFile(std::filesystem::path(statePath));
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::OnSaveLoad>(
+        [](s16 /*fileNum*/) { ReconcileRuntimeOnLoad(); });
+    GameInteractor::Instance->RegisterGameHook<GameInteractor::AfterEndOfCycleSave>([statePath]() {
+        if (HasPcSeed()) {
+            ConfirmGrantsOnSave();
+            SaveRuntimeStateToFile(std::filesystem::path(statePath));
+        }
+    });
 }
 
 void RestoreRuntimeStateFromFile(const std::filesystem::path& statePath) {

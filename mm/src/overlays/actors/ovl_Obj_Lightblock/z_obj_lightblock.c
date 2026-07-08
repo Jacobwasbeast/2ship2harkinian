@@ -8,6 +8,7 @@
 #include "overlays/actors/ovl_Demo_Effect/z_demo_effect.h"
 #include "objects/object_lightblock/object_lightblock.h"
 #include "code/actor/actor.h"
+#include "2s2h/Enhancements/Ootmm/Ootmm2s2hUpgrades.h" // Ootmm_EasierLightblockMm
 
 #define FLAGS 0x00000000
 
@@ -130,7 +131,8 @@ void ObjLightblock_Wait(ObjLightblock* this, PlayState* play) {
         }
         // light ray
         else {
-            this->collisionCounter++;
+            // OoTMM mmEasierLightblock (og Obj_Lightblock.c:133): one ray frame dissolves the block instead of eight.
+            this->collisionCounter += Ootmm_EasierLightblockMm() ? 8 : 1;
         }
     } else {
         this->collisionCounter = 0;

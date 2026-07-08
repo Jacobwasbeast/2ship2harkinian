@@ -7,6 +7,7 @@
 #include "ootmm/BootConfig.hpp"
 
 #include <libultraship/bridge/consolevariablebridge.h>
+#include <spdlog/spdlog.h>
 
 #include <cstdlib>
 #include <cstddef>
@@ -44,6 +45,7 @@ void InitOotmmCoordinator() {
 
     gBoot = *config;
     gActive = true;
+    SPDLOG_INFO("[OoTMM] coordinator boot config loaded: allowDebugMenus={}", gBoot.allowDebugMenus);
 
     if (!gBoot.inboxPath.empty()) {
         CVarSetString("gOotmm.PacketBridgeInboxPath", gBoot.inboxPath.c_str());
@@ -54,6 +56,16 @@ void InitOotmmCoordinator() {
     // Co-op presence channel (ephemeral last-value files; empty = presence disabled).
     CVarSetString("gOotmm.PresenceOutPath", gBoot.presenceOutPath.c_str());
     CVarSetString("gOotmm.PresenceInPath", gBoot.presenceInPath.c_str());
+
+    // Verify self-test: "verify" from the OoT stage arms MM's collect stage; this run only, never persisted.
+    CVarSetString("gOotmm.SelftestReportPath", gBoot.selftestReportPath.c_str());
+    CVarSetString("gOotmm.SelftestMode", gBoot.selftestMode == "verify" ? "collect"
+                                         : gBoot.selftestMode.empty()  ? "audit"
+                                                                       : gBoot.selftestMode.c_str());
+    CVarSetInteger("gOotmm.Selftest",
+                   (!gBoot.selftestReportPath.empty() && gBoot.selftestMode != "" && gBoot.selftestMode != "audit")
+                       ? 1
+                       : 0);
 
     if (!gBoot.seedPath.empty()) {
         CVarSetString("gOotmm.PCSeedPath", gBoot.seedPath.c_str());
@@ -101,7 +113,8 @@ bool CoordinatorActive() {
 }
 
 bool CoordinatorAllowDebugMenus() {
-    return !gActive || gBoot.allowDebugMenus;
+    // Launcher Debug/Cheats toggle is the sole authority: debug menus stay hidden in standalone runs too.
+    return gActive && gBoot.allowDebugMenus;
 }
 
 Game CoordinatorBootGame() {
@@ -196,10 +209,13 @@ void FlushGameSave() {
 
 namespace {
 
-void OotmmBootIntoEntrance(uint32_t rawEntranceId) {
+void OotmmBootIntoEntrance(std::optional<uint32_t> rawEntranceId) {
     // Boot-time path (gPlayState == NULL): load the persisted MM save if one exists,
     // otherwise manufacture a fresh save, then load straight into Play at the handoff
     // entrance. Mirrors WarpPoint::Warp()'s boot branch.
+    //
+    // rawEntranceId empty = coordinator boot without a handoff target: boot straight into the save
+    // at its own entrance (the MM main menu must never appear in an OoTMM session).
     //
     // Loading is what makes "switching OoT<->MM saves MM" work: FlushGameSave wrote the full
     // SaveContext to the owl-save slot on the way out; the owl-save read returns 0 when a
@@ -279,8 +295,11 @@ void OotmmBootIntoEntrance(uint32_t rawEntranceId) {
     // The handoff target may be an OoTMM EXTENDED entrance (a shuffled grotto entry/exit in
     // MM). Resolve it now — after the save restore above so the grotto respawn/content side
     // effects land on the final SaveContext — into the native entrance the load below uses.
+    // No handoff target -> the save's own stored entrance (fresh saves get OnFileCreate's seed-start entrance).
     const uint32_t entranceId =
-        static_cast<uint32_t>(static_cast<uint16_t>(ootmm::twos2h::ResolveMmEntrance(rawEntranceId, nullptr)));
+        rawEntranceId.has_value()
+            ? static_cast<uint32_t>(static_cast<uint16_t>(ootmm::twos2h::ResolveMmEntrance(*rawEntranceId, nullptr)))
+            : static_cast<uint32_t>(static_cast<uint16_t>(gSaveContext.save.entrance));
 
     // Dummy file num (0xFE) bypasses MapSelect's debug-save wipe (it only re-inits when
     // fileNum == 0xFF). Then fire the hooks: ONLY on a fresh save do we run OnSaveInit, which
@@ -301,8 +320,10 @@ void OotmmBootIntoEntrance(uint32_t rawEntranceId) {
     GameInteractor_ExecuteOnSaveLoad(gSaveContext.fileNum);
 
     // Land at the cross-game handoff entrance (Clock Tower from Clock Town) regardless of
-    // where the loaded save or OnFileCreate would otherwise spawn.
-    gSaveContext.save.entrance = (s32)entranceId;
+    // where the loaded save or OnFileCreate would otherwise spawn; entrance-less boots keep that spawn.
+    if (rawEntranceId.has_value()) {
+        gSaveContext.save.entrance = (s32)entranceId;
+    }
 }
 
 } // namespace
@@ -324,10 +345,8 @@ static void RegisterOotmmBootIntoEntrance() {
         if (sBooted || !ootmm::twos2h::CoordinatorActive()) {
             return;
         }
+        // MM main menu is never reachable in an OoTMM session: boot into the handoff entrance, or the save's own spawn.
         const std::optional<uint32_t> entrance = ootmm::twos2h::CoordinatorBootEntrance();
-        if (!entrance.has_value()) {
-            return;
-        }
         // Wait for the console logo to finish fading before swapping gamestate.
         ConsoleLogoState* consoleLogoState = (ConsoleLogoState*)gGameState;
         if (!consoleLogoState->exit) {
@@ -338,7 +357,7 @@ static void RegisterOotmmBootIntoEntrance() {
         Rand_Seed(osGetTime());
         gSaveContext.seqId = NA_BGM_DISABLED;
         gSaveContext.ambienceId = AMBIENCE_ID_DISABLED;
-        OotmmBootIntoEntrance(*entrance);
+        OotmmBootIntoEntrance(entrance);
     });
 }
 
